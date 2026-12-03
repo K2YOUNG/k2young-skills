@@ -35,6 +35,10 @@ claude plugin install herdr-fleet@herdr-fleet
 
 Restart Claude Code, then run `/herdr-fleet:herdr-fleet` (or just say "check my agents").
 
+**All my plugins in one install:** `claude plugin marketplace add K2YOUNG/k2young-skills` and then `claude plugin install all@k2young`. One update keeps them all current ([K2YOUNG/k2young-skills](https://github.com/K2YOUNG/k2young-skills)).
+
+제 플러그인 전체를 한 번에 설치하려면 [K2YOUNG/k2young-skills](https://github.com/K2YOUNG/k2young-skills)를 보세요.
+
 ## Requirements
 
 - **Claude Code**, with Python 3.8+ and bash on the machine you control the fleet from.
