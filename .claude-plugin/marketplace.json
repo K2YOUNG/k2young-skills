@@ -1,0 +1,60 @@
+{
+  "name": "k2young",
+  "description": "K2YOUNG's Claude Code plugins in one marketplace. Install `all` to get every plugin; updates come through this marketplace.",
+  "owner": {
+    "name": "K2YOUNG"
+  },
+  "plugins": [
+    {
+      "name": "all",
+      "source": "./plugins/all",
+      "description": "Installs every K2YOUNG plugin listed here, so you install and update once.",
+      "category": "bundle"
+    },
+    {
+      "name": "paper-similarity-graph",
+      "source": {
+        "source": "github",
+        "repo": "K2YOUNG/paper-similarity-graph-plugin"
+      },
+      "description": "Connected-Papers-style similarity map around one seed paper (arXiv link, DOI or title), with Haiku reading the full papers. Skill: /paper-similarity-graph:paper-similarity-graph",
+      "category": "research"
+    },
+    {
+      "name": "hybrid-agents",
+      "source": {
+        "source": "github",
+        "repo": "K2YOUNG/hybrid-agents-plugin"
+      },
+      "description": "Route work between Claude, Codex CLI, Antigravity (agy) and Herdr sessions by task type. Skill: /hybrid-agents:hybrid-agent-orchestrator",
+      "category": "agents"
+    },
+    {
+      "name": "herdr-fleet",
+      "source": {
+        "source": "github",
+        "repo": "K2YOUNG/herdr-fleet-plugin"
+      },
+      "description": "Watch, message, approve, nudge and restart coding agents across machines in Herdr, dry-run first. Skill: /herdr-fleet:herdr-fleet",
+      "category": "agents"
+    },
+    {
+      "name": "herdr-migrate",
+      "source": {
+        "source": "github",
+        "repo": "K2YOUNG/herdr-migrate-plugin"
+      },
+      "description": "Move Claude Code, Codex and Antigravity into one Herdr app window (Windows-friendly). Skill: /herdr-migrate:herdr-migrate",
+      "category": "agents"
+    },
+    {
+      "name": "ledger-to-notion",
+      "source": {
+        "source": "github",
+        "repo": "K2YOUNG/ledger-to-notion-plugin"
+      },
+      "description": "Payment screenshots, receipts and card/bank exports into a Notion household ledger, preview first. Skill: /ledger-to-notion:ledger-to-notion",
+      "category": "productivity"
+    }
+  ]
+}
