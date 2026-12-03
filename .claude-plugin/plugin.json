@@ -1,0 +1,12 @@
+{
+  "name": "paper-similarity-graph",
+  "version": "1.0.0",
+  "description": "Connected-Papers-style similarity map around one seed paper. Links papers by co-citation and bibliographic coupling from OpenAlex, has Haiku read each candidate's full paper and score text similarity, clusters the graph and lets Claude name the clusters, then writes an interactive single-file HTML map (prior and derivative works, filters, saved papers, BibTeX/CSV export, light/dark theme).",
+  "author": {
+    "name": "K2YOUNG"
+  },
+  "homepage": "https://github.com/K2YOUNG/paper-similarity-graph-plugin",
+  "repository": "https://github.com/K2YOUNG/paper-similarity-graph-plugin",
+  "license": "MIT",
+  "keywords": ["papers", "literature", "connected-papers", "citation", "openalex", "related-work"]
+}
