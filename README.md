@@ -34,6 +34,10 @@ claude plugin install paper-similarity-graph@paper-similarity-graph
 Restart Claude Code, then say something like *"make a connected papers graph for
 https://arxiv.org/abs/2406.09246"*, or run `/paper-similarity-graph:paper-similarity-graph <paper>`.
 
+**All my plugins in one install:** `claude plugin marketplace add K2YOUNG/k2young-skills` and then `claude plugin install all@k2young`. One update keeps them all current ([K2YOUNG/k2young-skills](https://github.com/K2YOUNG/k2young-skills)).
+
+제 플러그인 전체를 한 번에 설치하려면 [K2YOUNG/k2young-skills](https://github.com/K2YOUNG/k2young-skills)를 보세요.
+
 ## Requirements
 
 - **Claude Code**, logged in, with the `claude` command on `PATH` (the skill uses it to
