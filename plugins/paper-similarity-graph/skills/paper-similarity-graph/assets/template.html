@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Similar papers: __TITLE__</title>
+<script>
+// Apply the theme before first paint: saved choice, else the system setting.
+(function(){let m="system";try{m=localStorage.getItem("simgraph-theme")||"system"}catch(e){}
+const u=new URLSearchParams(location.search).get("theme");if(["light","dark","system"].includes(u))m=u;
+const dark=m==="dark"||(m==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);
+document.documentElement.dataset.theme=dark?"dark":"light";document.documentElement.dataset.mode=m;})();
+</script>
+<style>
+:root{--bg:#f6f5f2;--panel:#fff;--ink:#1f2328;--ink2:#374151;--mute:#6b7280;--line:#e4e1da;--hover:#f1eee7;--sel:#e8eef6;--acc:#2f5d8a;--chip:#f0eee8;--note:#eef4fa;--edge:#8e98a3;--halo:#f6f5f2;--shadow:0 1px 3px rgba(0,0,0,.08)}
+:root[data-theme=dark]{--bg:#101318;--panel:#161a20;--ink:#e6e8eb;--ink2:#c9ced6;--mute:#8f99a5;--line:#29303a;--hover:#1e242c;--sel:#1d2a3a;--acc:#7fb2ea;--chip:#222932;--note:#1a2533;--edge:#6f7b89;--halo:#101318;--shadow:0 1px 3px rgba(0,0,0,.5)}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--acc)}
+header{display:flex;gap:16px;align-items:flex-start;padding:10px 16px 9px;border-bottom:1px solid var(--line);background:var(--panel)}
+header .hl{flex:1;min-width:0}
+header h1{font-size:16px;margin:0 0 3px;line-height:1.3}
+header .msg{color:var(--ink2);font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;max-width:1200px}
+header .msg.open{display:block}
+header .meta{color:var(--mute);font-size:12px;margin-top:3px}
+.hr{display:flex;gap:8px;align-items:center;flex:none}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg button{border:0;background:none;padding:4px 9px;font-size:12px;color:var(--mute);cursor:pointer}
+.seg button.on{background:var(--chip);color:var(--ink);font-weight:600}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:4px 10px;font-size:12px;cursor:pointer}
+.btn:hover{background:var(--hover)}
+.menu{position:relative}
+.menu .pop{display:none;position:absolute;right:0;top:calc(100% + 4px);background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);z-index:20;min-width:220px;padding:4px}
+.menu.open .pop{display:block}
+.pop button{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 10px;border-radius:5px;font-size:12.5px;cursor:pointer}
+.pop button:hover{background:var(--hover)}
+main{flex:1;display:grid;grid-template-columns:340px 1fr 360px;min-height:0}
+aside{background:var(--panel);overflow:auto;min-height:0}
+aside.left{border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+aside.right{border-left:1px solid var(--line);padding:14px 16px}
+.tabs{display:flex;border-bottom:1px solid var(--line);flex:none}
+.tabs button{flex:1;border:0;background:none;padding:9px 2px 8px;font-size:12px;color:var(--mute);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--acc);font-weight:600}
+.tools{padding:8px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px;flex:none}
+.tools input[type=search]{width:100%;padding:6px 9px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
+.trow{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mute);flex-wrap:wrap}
+.trow select{border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:2px 4px;font-size:12px}
+.trow label{display:inline-flex;gap:4px;align-items:center;cursor:pointer}
+.yr{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute)}
+.yr input[type=range]{flex:1;accent-color:var(--acc)}
+#list{overflow:auto;flex:1}
+.item{padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;gap:9px}
+.item:hover,.item.hov{background:var(--hover)}
+.item.sel{background:var(--sel)}
+.item.off{opacity:.45}
+.item .dot{flex:none;width:11px;height:11px;border-radius:50%;margin-top:4px;border:2px solid}
+.item .t{font-size:13px;line-height:1.35}
+.item .s{font-size:11.5px;color:var(--mute);margin-top:2px}
+.chip{display:inline-block;font-size:10.5px;padding:0 6px;border-radius:8px;background:var(--chip);color:var(--ink2);margin-left:4px}
+.chip.none{background:rgba(224,123,57,.18);color:#c0612a}
+:root[data-theme=dark] .chip.none{color:#f0a06c}
+.star{flex:none;border:0;background:none;cursor:pointer;color:var(--mute);font-size:14px;padding:0 0 0 4px;line-height:1}
+.star.on{color:#e0a400}
+.grp{padding:10px 12px 4px;font-weight:600;font-size:12px;color:var(--ink2);display:flex;gap:6px;align-items:center}
+.grp small{font-weight:400;color:var(--mute)}
+.hint{padding:8px 12px;font-size:12px;color:var(--mute)}
+.guide{padding:12px 14px}
+.guide p{margin:0 0 10px}
+.guide ol{padding-left:20px;margin:4px 0 10px}
+.guide a[data-go]{color:var(--acc);cursor:pointer;text-decoration:none;border-bottom:1px dotted}
+.guide h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin:14px 0 6px}
+.guide table{border-collapse:collapse;font-size:12.5px;width:100%}
+.guide td{padding:3px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.sw{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+#stage{position:relative;overflow:hidden;background:var(--bg);min-height:0}
+svg{width:100%;height:100%;display:block;cursor:grab;user-select:none}
+svg.drag{cursor:grabbing}
+.edge{stroke:var(--edge);stroke-linecap:round}
+.node{cursor:pointer}
+.node circle{stroke-width:2.5}
+.node.hl circle{stroke-width:4}
+.node.selc circle{stroke:var(--ink)!important;stroke-width:4}
+.lab{fill:var(--ink2);pointer-events:none;paint-order:stroke;stroke:var(--halo);stroke-linejoin:round}
+.lab.seed{font-weight:700;fill:var(--ink)}
+.hlab{font-weight:700;pointer-events:none;paint-order:stroke;stroke:var(--halo);stroke-linejoin:round}
+.dim{opacity:.12}
+.fade{opacity:.28}
+.hull{opacity:.09;transition:opacity .15s}
+:root[data-theme=dark] .hull{opacity:.13}
+.hull.on{opacity:.22}
+.ovl{position:absolute;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);border-radius:9px;box-shadow:var(--shadow);font-size:12px}
+.ctrl{left:10px;top:10px;padding:6px 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:calc(100% - 70px)}
+.ctrl label{display:inline-flex;gap:4px;align-items:center;cursor:pointer;color:var(--mute)}
+.zoom{right:10px;top:10px;display:flex;flex-direction:column;padding:3px;gap:3px}
+.zoom button{width:28px;height:28px;border:0;background:none;border-radius:6px;cursor:pointer;font-size:15px;color:var(--ink2)}
+.zoom button:hover{background:var(--hover)}
+.legend{left:10px;bottom:10px;padding:8px 10px;max-width:min(560px,calc(100% - 20px))}
+.legend .row{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.legend .cl{cursor:pointer;display:inline-flex;gap:5px;align-items:center;border-radius:6px;padding:1px 4px}
+.legend .cl:hover,.legend .cl.on{background:var(--hover)}
+.ramp{display:inline-block;width:110px;height:9px;border-radius:5px;margin:0 4px}
+#tip{position:absolute;pointer-events:none;padding:6px 9px;max-width:320px;display:none;z-index:5;font-size:12px}
+#tip b{display:block;font-size:12.5px;margin-bottom:2px}
+#detail h2{font-size:15.5px;margin:0 0 5px;line-height:1.35}
+#detail .by{color:var(--mute);font-size:12.5px;margin-bottom:8px}
+#detail .kv{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#detail .kv span{background:var(--chip);border-radius:10px;padding:2px 8px;font-size:12px}
+#detail .acts{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+#detail .note{background:var(--note);border-left:3px solid var(--acc);padding:6px 9px;font-size:13px;margin:8px 0;border-radius:0 6px 6px 0}
+#detail details.card{border:1px solid var(--line);border-radius:8px;padding:6px 9px;margin:8px 0;font-size:13px}
+#detail details.card summary{cursor:pointer}
+#detail details.card p{margin:6px 0;line-height:1.45}
+#detail .terms span{display:inline-block;border:1px solid var(--line);border-radius:10px;padding:0 7px;margin:2px 3px 0 0;font-size:11.5px;color:var(--mute)}
+#detail .abs{font-size:13px;color:var(--ink2);white-space:pre-wrap}
+#detail .links{display:flex;flex-wrap:wrap;gap:4px 12px;margin:10px 0;font-size:12.5px}
+#detail .empty{color:var(--mute);font-size:13px}
+#detail .empty b{color:var(--ink2)}
+#detail h4{margin:16px 0 4px;font-size:11.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+#detail .nb{font-size:12.5px;cursor:pointer;padding:3px 0;display:flex;gap:6px}
+#detail .nb:hover{color:var(--acc)}
+#detail .nb .w{color:var(--mute);flex:none;width:34px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:6px 14px;border-radius:8px;font-size:12.5px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30}
+#toast.on{opacity:.95}
+@media (max-width:1100px){main{grid-template-columns:300px 1fr}aside.right{display:none}aside.right.show{display:block;position:fixed;right:0;top:0;bottom:0;width:360px;z-index:25;box-shadow:var(--shadow)}}
+@media (max-width:760px){main{grid-template-columns:1fr;grid-template-rows:60vh auto}aside.left{order:2;max-height:none}header{flex-direction:column}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hl">
+    <h1 id="title"></h1>
+    <div class="msg" id="msg" title="Click to expand"></div>
+    <div class="meta" id="meta"></div>
+  </div>
+  <div class="hr">
+    <div class="seg" id="theme" title="Colour theme">
+      <button data-m="system">System</button><button data-m="light">Light</button><button data-m="dark">Dark</button>
+    </div>
+    <div class="menu" id="exportm">
+      <button class="btn">Export ▾</button>
+      <div class="pop">
+        <button data-x="bib-all">BibTeX: all graph papers</button>
+        <button data-x="bib-saved">BibTeX: saved papers</button>
+        <button data-x="csv-all">CSV: graph + prior + derivative</button>
+        <button data-x="svg">Graph image (SVG)</button>
+      </div>
+    </div>
+  </div>
+</header>
+<main>
+  <aside class="left">
+    <div class="tabs" id="tabs">
+      <button data-tab="guide">Guide</button>
+      <button data-tab="papers">Papers</button>
+      <button data-tab="prior">Prior</button>
+      <button data-tab="derivative">Derivative</button>
+      <button data-tab="saved">Saved</button>
+      <button data-tab="about">About</button>
+    </div>
+    <div class="tools" id="tools">
+      <input type="search" id="q" placeholder="Filter by title, author, venue, year…  ( / )">
+      <div class="trow">
+        <span>Sort</span>
+        <select id="sort">
+          <option value="cluster">Cluster</option><option value="sim">Similarity to seed</option>
+          <option value="year">Year (newest)</option><option value="yearasc">Year (oldest)</option>
+          <option value="cites">Citations</option><option value="count">Links to graph</option><option value="title">Title</option>
+        </select>
+        <label title="Only papers that neither cite the seed nor are cited by it"><input type="checkbox" id="fnone">No citation link</label>
+        <label title="Only papers with an open-access PDF"><input type="checkbox" id="fpdf">PDF</label>
+      </div>
+      <div class="yr"><span id="ylo"></span><input type="range" id="ya"><input type="range" id="yb"><span id="yhi"></span></div>
+    </div>
+    <div id="list"></div>
+  </aside>
+  <div id="stage">
+    <svg id="svg"><g id="vp"><g id="hulls"></g><g id="edges"></g><g id="nodes"></g><g id="labels"></g><g id="hlabels"></g></g></svg>
+    <div class="ovl ctrl">
+      <span style="color:var(--mute)">Fill</span>
+      <div class="seg" id="cmode"><button data-c="year" class="on">Year</button><button data-c="cluster">Cluster</button></div>
+      <label><input type="checkbox" id="showlab" checked>Labels</label>
+      <label><input type="checkbox" id="showhull" checked>Cluster areas</label>
+    </div>
+    <div class="ovl zoom">
+      <button id="zin" title="Zoom in">+</button><button id="zout" title="Zoom out">−</button><button id="zfit" title="Fit to screen">⤢</button>
+    </div>
+    <div class="ovl legend" id="legend"></div>
+    <div class="ovl" id="tip"></div>
+  </div>
+  <aside class="right" id="right"><div id="detail"></div></aside>
+</main>
+<div id="toast"></div>
+<script>
+const G = __DATA__;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const store = {get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } },
+               set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }};
+G.prior = G.prior || []; G.derivative = G.derivative || []; G.edges = G.edges || [];
+const groups = G.groups || [];
+const byId = {}; [...G.nodes, ...G.prior, ...G.derivative].forEach(n => byId[n.id] = n);
+const inGraph = id => byId[id] && (byId[id].role === "node" || byId[id].role === "seed");
+const seed = G.nodes.find(n => n.role === "seed");
+const PAL = ["#3b7dd8","#e07b39","#2f9e77","#c4458a","#8a6bd1","#c9a227","#3f9fb5","#d0574f","#6b8e23","#8c8c8c"];
+const gcol = g => g == null || g < 0 ? "var(--ink)" : PAL[g % PAL.length];
+const years = G.nodes.map(n => n.year).filter(Boolean);
+const Y0 = Math.min(...years), Y1 = Math.max(...years);
+let theme = document.documentElement.dataset.theme;
+function ycol(y){ // older = light, newer = dark (light theme); reversed contrast on dark
+  const t = Y1 > Y0 && y ? Math.max(0, Math.min(1, (y - Y0) / (Y1 - Y0))) : .5;
+  const [a, b] = theme === "dark" ? [[52,72,112],[160,212,255]] : [[220,232,246],[22,56,108]];
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(",")})`;
+}
+function label(n){
+  if (n.short) return n.short;
+  const a = (n.authors || "").split(",")[0].trim().split(/\s+/).pop();
+  return (a && a !== "al." ? a : n.title.split(":")[0].slice(0, 22)) + (n.year ? " " + n.year : "");
+}
+const relTxt = r => r === "none" ? "no direct citation link" : r === "unknown" || r === "seed" || !r ? "" : r;
+const SAVEKEY = "simgraph-saved-" + seed.id;
+let saved = new Set(store.get(SAVEKEY, []));
+
+// ---------------------------------------------------------------- header
+$("title").textContent = (seed.short ? seed.short + " — " : "") + seed.title;
+const plain = s => String(s || "").replace(/\s*\[\[(\w+)\]\]/g, (m, id) => byId[id] ? "" : "");
+$("msg").textContent = plain(G.message); $("msg").onclick = () => $("msg").classList.toggle("open");
+const st = G.stats || {};
+const srcs = Object.entries(st.sources || {}).filter(e => e[1]).map(e => e[0]).join(" + ") || "OpenAlex";
+$("meta").textContent = `${G.nodes.length - 1} similar papers · ${G.prior.length} prior · ${G.derivative.length} derivative · sources: ${srcs}` +
+  (st.citers ? ` · ${st.citers} citing works sampled` : "") + (G.generated ? ` · built ${G.generated}` : "");
+
+// theme switch: System (default) / Light / Dark
+const mq = matchMedia("(prefers-color-scheme: dark)");
+function setTheme(m){
+  store.set("simgraph-theme", m); document.documentElement.dataset.mode = m;
+  theme = m === "dark" || (m === "system" && mq.matches) ? "dark" : "light";
+  document.documentElement.dataset.theme = theme;
+  document.querySelectorAll("#theme button").forEach(b => b.classList.toggle("on", b.dataset.m === m));
+  if (window.paint) { paint(); drawLegend(); renderList(); }
+}
+document.querySelectorAll("#theme button").forEach(b => b.onclick = () => setTheme(b.dataset.m));
+mq.addEventListener("change", () => { if ((document.documentElement.dataset.mode || "system") === "system") setTheme("system"); });
+document.querySelectorAll("#theme button").forEach(b => b.classList.toggle("on", b.dataset.m === (document.documentElement.dataset.mode || "system")));
+
+// ---------------------------------------------------------------- graph
+const W = 1000, H = 700, PAD = 70;
+const svg = $("svg"), NS = "http://www.w3.org/2000/svg";
+const mk = (t, a) => { const el = document.createElementNS(NS, t); for (const k in a) el.setAttribute(k, a[k]); return el; };
+const P = {}; G.nodes.forEach(n => P[n.id] = [PAD + n.x * (W - 2 * PAD), PAD + n.y * (H - 2 * PAD)]);
+const lc = G.nodes.map(n => Math.log1p(n.cites || 0)), lmin = Math.min(...lc), lmax = Math.max(...lc);
+const rad = n => (n.role === "seed" ? 4 : 0) + 5 + 17 * (lmax > lmin ? (Math.log1p(n.cites || 0) - lmin) / (lmax - lmin) : .5);
+const adj = {}; G.nodes.forEach(n => adj[n.id] = []);
+G.edges.forEach(e => { if (adj[e.a] && adj[e.b]) { adj[e.a].push([e.b, e.w]); adj[e.b].push([e.a, e.w]); } });
+const wmax = Math.max(...G.edges.map(e => e.w), .01);
+
+function hullPts(pts){
+  if (pts.length < 3) return pts;
+  pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0]);
+  const lo = [], up = [];
+  for (const p of pts){ while (lo.length >= 2 && cr(lo[lo.length-2], lo[lo.length-1], p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of pts.reverse()){ while (up.length >= 2 && cr(up[up.length-2], up[up.length-1], p) <= 0) up.pop(); up.push(p); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+const HL = [], HT = [];
+groups.forEach((g, gi) => {
+  const h = mk("polygon", {class: "hull"}); h.dataset.g = gi; $("hulls").appendChild(h); HL.push(h);
+  const t = mk("text", {class: "hlab", "text-anchor": "middle"}); t.textContent = g.label; $("hlabels").appendChild(t); HT.push(t);
+});
+function drawHulls(){
+  groups.forEach((g, gi) => {
+    const ms = G.nodes.filter(n => n.group === gi), pts = [];
+    ms.forEach(n => { const [x, y] = P[n.id], r = rad(n) + 16;
+      for (let k = 0; k < 10; k++) pts.push([x + r * Math.cos(k * Math.PI / 5), y + r * Math.sin(k * Math.PI / 5)]); });
+    const hp = hullPts(pts);
+    HL[gi].setAttribute("points", hp.map(p => p.join(",")).join(" "));
+    if (!ms.length){ HT[gi].setAttribute("display", "none"); return; }
+    const cx = ms.reduce((s, n) => s + P[n.id][0], 0) / ms.length, top = Math.min(...hp.map(p => p[1]));
+    HT[gi].dataset.cx = cx; HT[gi].setAttribute("y", top - 4);
+  });
+}
+const EL = [];
+G.edges.forEach(e => { if (!P[e.a] || !P[e.b]) return;
+  const l = mk("line", {class: "edge", "stroke-width": .6 + 3.2 * e.w / wmax, "stroke-opacity": .16 + .5 * e.w / wmax});
+  l.dataset.a = e.a; l.dataset.b = e.b; $("edges").appendChild(l); EL.push(l); });
+function drawEdges(){ EL.forEach(l => { const a = P[l.dataset.a], b = P[l.dataset.b];
+  l.setAttribute("x1", a[0]); l.setAttribute("y1", a[1]); l.setAttribute("x2", b[0]); l.setAttribute("y2", b[1]); }); }
+const NL = {}, LB = {};
+G.nodes.slice().sort((a, b) => (b.cites || 0) - (a.cites || 0)).forEach(n => {
+  const g = mk("g", {class: "node"}); g.appendChild(mk("circle", {r: rad(n)}));
+  g.addEventListener("mouseenter", ev => { hover = n.id; update(); tip(n, ev); });
+  g.addEventListener("mousemove", ev => tip(n, ev));
+  g.addEventListener("mouseleave", () => { hover = null; update(); $("tip").style.display = "none"; });
+  g.addEventListener("mousedown", ev => { ev.stopPropagation(); ndrag = {id: n.id, x: ev.clientX, y: ev.clientY, moved: false}; });
+  $("nodes").appendChild(g); NL[n.id] = g;
+  const t = mk("text", {class: "lab" + (n.role === "seed" ? " seed" : ""), "text-anchor": "middle"}); t.textContent = label(n);
+  $("labels").appendChild(t); LB[n.id] = t;
+});
+function placeNodes(){ G.nodes.forEach(n => NL[n.id].setAttribute("transform", `translate(${P[n.id][0]},${P[n.id][1]})`)); }
+let cmode = "year";
+function paint(){
+  G.nodes.forEach(n => { const c = NL[n.id].firstChild;
+    if (n.role === "seed"){ c.setAttribute("fill", theme === "dark" ? "#f5f7fa" : "#111827"); c.setAttribute("stroke", gcol(n.group) === "var(--ink)" ? "#e07b39" : gcol(n.group)); return; }
+    if (cmode === "year"){ c.setAttribute("fill", ycol(n.year)); c.setAttribute("stroke", gcol(n.group)); }
+    else { c.setAttribute("fill", gcol(n.group)); c.setAttribute("stroke", theme === "dark" ? "#0b0d10" : "#fff"); }
+  });
+  HL.forEach((h, i) => h.setAttribute("fill", gcol(i)));
+  HT.forEach((t, i) => t.setAttribute("fill", gcol(i)));
+}
+// pan / zoom with a viewBox; text keeps a constant screen size
+let vb = [0, 0, W, H];
+function scale(){ const r = svg.getBoundingClientRect(); return Math.min(r.width / vb[2], r.height / vb[3]) || 1; }
+function setvb(){ svg.setAttribute("viewBox", vb.join(" ")); relabel(); }
+function zoom(f, ev){
+  const r = svg.getBoundingClientRect();
+  const fx = ev ? (ev.clientX - r.left) / r.width : .5, fy = ev ? (ev.clientY - r.top) / r.height : .5;
+  const nw = Math.max(80, Math.min(W * 4, vb[2] * f)), k = nw / vb[2], nh = vb[3] * k;
+  vb = [vb[0] + (vb[2] - nw) * fx, vb[1] + (vb[3] - nh) * fy, nw, nh]; setvb();
+}
+function fit(){ // frame all papers in the free area between the toolbar and the legend
+  const xs = G.nodes.map(n => P[n.id][0]), ys = G.nodes.map(n => P[n.id][1]), m = 46;
+  let x0 = Math.min(...xs) - m, x1 = Math.max(...xs) + m, y0 = Math.min(...ys) - m - 16, y1 = Math.max(...ys) + m;
+  const r = svg.getBoundingClientRect(), rw = r.width || W, rh = r.height || H;
+  const top = 50, bot = Math.min(rh * .35, ($("legend").offsetHeight || 0) + 14), ah = Math.max(120, rh - top - bot);
+  let w = x1 - x0, h = y1 - y0;
+  if (w / h < rw / ah){ const nw = h * rw / ah; x0 -= (nw - w) / 2; w = nw; } else { const nh = w * ah / rw; y0 -= (nh - h) / 2; h = nh; }
+  const k = h / ah; vb = [x0, y0 - top * k, w, h + (top + bot) * k]; setvb();
+}
+svg.addEventListener("wheel", ev => { ev.preventDefault(); zoom(ev.deltaY > 0 ? 1.12 : 1 / 1.12, ev); }, {passive: false});
+let pan = null, ndrag = null;
+svg.addEventListener("mousedown", ev => { pan = {x: ev.clientX, y: ev.clientY, v0: vb[0], v1: vb[1], moved: false}; svg.classList.add("drag"); });
+window.addEventListener("mousemove", ev => {
+  if (ndrag){ const s = scale(), dx = (ev.clientX - ndrag.x) / s, dy = (ev.clientY - ndrag.y) / s;
+    if (!ndrag.moved && Math.hypot(dx * s, dy * s) < 4) return;
+    ndrag.moved = true; P[ndrag.id][0] += dx; P[ndrag.id][1] += dy; ndrag.x = ev.clientX; ndrag.y = ev.clientY;
+    placeNodes(); drawEdges(); drawHulls(); relabel(); $("tip").style.display = "none"; return; }
+  if (!pan) return; const s = scale();
+  if (Math.hypot(ev.clientX - pan.x, ev.clientY - pan.y) > 3) pan.moved = true;
+  vb[0] = pan.v0 - (ev.clientX - pan.x) / s; vb[1] = pan.v1 - (ev.clientY - pan.y) / s; setvb();
+});
+window.addEventListener("mouseup", () => {
+  if (ndrag && !ndrag.moved) select(ndrag.id);
+  else if (pan && !pan.moved) select(null);
+  ndrag = null; pan = null; svg.classList.remove("drag");
+});
+$("zin").onclick = () => zoom(1 / 1.3); $("zout").onclick = () => zoom(1.3); $("zfit").onclick = fit;
+
+// labels: constant screen size, greedy collision avoidance (seed, selected, hovered, then most cited)
+let showLab = true;
+function relabel(){
+  const s = scale(), fs = 11 / s, hfs = 12.5 / s;
+  HT.forEach(t => { t.setAttribute("font-size", hfs); t.setAttribute("stroke-width", 3.5 / s);
+    const hw = t.textContent.length * hfs * .3 + 6 / s, cx = +t.dataset.cx;
+    t.setAttribute("x", Math.max(vb[0] + hw, Math.min(vb[0] + vb[2] - hw, cx)));
+    t.style.display = $("showhull").checked ? "" : "none"; });
+  const boxes = [];
+  const hit = b => boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+  const pri = n => (n.role === "seed" ? 1e12 : 0) + (n.id === sel ? 1e11 : 0) + (n.id === hover ? 1e10 : 0) + (n.cites || 0);
+  G.nodes.slice().sort((a, b) => pri(b) - pri(a)).forEach(n => {
+    const t = LB[n.id], [x, y] = P[n.id], r = rad(n);
+    t.setAttribute("font-size", fs); t.setAttribute("stroke-width", 3 / s);
+    t.setAttribute("x", x); t.setAttribute("y", y + r + 11 / s);
+    const w = label(n).length * fs * .56, b = [x - w / 2, y + r + 1 / s, x + w / 2, y + r + 13 / s];
+    const force = n.role === "seed" || n.id === sel || n.id === hover;
+    const ok = (showLab || force) && (force || !hit(b));
+    t.style.display = ok ? "" : "none"; if (ok) boxes.push(b);
+  });
+}
+
+// ---------------------------------------------------------------- state + highlighting
+let hover = null, hoverRow = null, sel = null, side = null, clusterOn = null;
+function matches(n){
+  const q = $("q").value.trim().toLowerCase();
+  if (q && !(n.title + " " + n.authors + " " + (n.venue || "") + " " + n.year + " " + (n.short || "")).toLowerCase().includes(q)) return false;
+  if ($("fnone").checked && n.rel !== "none") return false;
+  if ($("fpdf").checked && !(n.pdf || n.arxiv)) return false;
+  if (n.year && (n.year < +$("ya").value || n.year > +$("yb").value)) return false;
+  return true;
+}
+function filterActive(){ return $("q").value.trim() || $("fnone").checked || $("fpdf").checked || +$("ya").value > YMIN || +$("yb").value < YMAX; }
+function update(){
+  const focus = hover || hoverRow;
+  let keep = null, edgeOf = null;
+  if (focus && inGraph(focus)){ keep = new Set([focus, ...adj[focus].map(x => x[0])]); edgeOf = focus; }
+  else if (side){ keep = new Set((byId[side].links || []).filter(inGraph)); }
+  else if (sel && inGraph(sel)){ keep = new Set([sel, ...adj[sel].map(x => x[0])]); edgeOf = sel; }
+  else if (clusterOn != null){ keep = new Set(G.nodes.filter(n => n.group === clusterOn).map(n => n.id)); }
+  const fa = filterActive();
+  G.nodes.forEach(n => {
+    const g = NL[n.id]; g.classList.toggle("dim", !!keep && !keep.has(n.id));
+    g.classList.toggle("fade", fa && !matches(n) && !(keep && keep.has(n.id)));
+    g.classList.toggle("hl", n.id === focus); g.classList.toggle("selc", n.id === sel);
+    LB[n.id].classList.toggle("dim", !!keep && !keep.has(n.id));
+  });
+  EL.forEach(l => { const a = l.dataset.a, b = l.dataset.b;
+    const on = !keep || (edgeOf ? (a === edgeOf || b === edgeOf) : (keep.has(a) && keep.has(b)));
+    l.classList.toggle("dim", !on); });
+  HL.forEach((h, i) => h.classList.toggle("on", clusterOn === i));
+  document.querySelectorAll(".item").forEach(el => { el.classList.toggle("sel", el.dataset.id === sel || el.dataset.id === side);
+    el.classList.toggle("hov", el.dataset.id === hover); });
+  document.querySelectorAll(".legend .cl").forEach(el => el.classList.toggle("on", +el.dataset.g === clusterOn));
+  relabel();
+}
+function tip(n, ev){
+  const r = $("stage").getBoundingClientRect(), t = $("tip");
+  t.innerHTML = `<b>${esc(n.title)}</b>${esc(label(n))} · ${(n.cites || 0).toLocaleString()} citations${n.role === "node" ? " · similarity " + n.sim.toFixed(2) : ""}`;
+  t.style.display = "block";
+  const x = Math.min(ev.clientX - r.left + 14, r.width - 330), y = ev.clientY - r.top + 14;
+  t.style.left = Math.max(4, x) + "px"; t.style.top = Math.min(y, r.height - 70) + "px";
+}
+
+// ---------------------------------------------------------------- legend
+function drawLegend(){
+  $("legend").innerHTML =
+    `<div class="row">${groups.map((g, i) => `<span class="cl" data-g="${i}" title="${esc(g.desc || "")}"><i class="sw" style="background:${gcol(i)}"></i>${esc(g.label)}</span>`).join("")}</div>` +
+    `<div class="row" style="margin-top:5px;color:var(--mute)">${cmode === "year" ? `<span style="white-space:nowrap">${Y0}<i class="ramp" style="background:linear-gradient(90deg,${ycol(Y0)},${ycol(Y1)})"></i>${Y1}</span> · ` : ""}size = citations · ring = cluster · lines = similarity, not citations</div>`;
+  document.querySelectorAll(".legend .cl").forEach(el => el.onclick = () => { const g = +el.dataset.g, on = clusterOn === g ? null : g; if (sel || side) select(null); clusterOn = on; update(); });
+}
+
+// ---------------------------------------------------------------- detail panel
+function links(n){
+  const L = [];
+  if (n.pdf) L.push(`<a target="_blank" rel="noopener" href="${esc(n.pdf)}">PDF</a>`);
+  if (n.arxiv){ L.push(`<a target="_blank" rel="noopener" href="https://arxiv.org/abs/${esc(n.arxiv)}">arXiv</a>`); L.push(`<a target="_blank" rel="noopener" href="https://www.alphaxiv.org/abs/${esc(n.arxiv)}">alphaXiv</a>`); }
+  if (n.doi) L.push(`<a target="_blank" rel="noopener" href="https://doi.org/${esc(n.doi)}">DOI</a>`);
+  L.push(`<a target="_blank" rel="noopener" href="https://openalex.org/${esc(n.id)}">OpenAlex</a>`);
+  L.push(`<a target="_blank" rel="noopener" href="https://www.semanticscholar.org/search?q=${encodeURIComponent(n.title)}">Semantic Scholar</a>`);
+  L.push(`<a target="_blank" rel="noopener" href="https://scholar.google.com/scholar?q=${encodeURIComponent('"' + n.title + '"')}">Google Scholar</a>`);
+  return L.join("");
+}
+function emptyDetail(){
+  $("detail").innerHTML = `<div class="empty"><p><b>How to read this map.</b> Each circle is a paper. Papers sit close together and are joined by a line when they are <b>similar</b>: the same later papers cite both (co-citation), or they cite the same earlier papers (bibliographic coupling). A line does not mean one cites the other.</p>
+  <p>Size = citation count. Fill = publication year${cmode === "year" ? " (darker = newer)" : ""}. Ring and shaded area = cluster. The ${esc(seed.short || "seed")} paper is drawn solid.</p>
+  <p><b>Try:</b> hover a paper to see its neighbours, click one for details, drag a circle to move it, click a cluster name in the legend, or open <b>Prior</b> / <b>Derivative</b> and click an entry to see which graph papers it connects to.</p>
+  <p>Shortcuts: <b>/</b> search · <b>Esc</b> clear · <b>f</b> fit.</p></div>`;
+}
+function select(id, fromSide){
+  if (id && !inGraph(id)){ side = id; sel = null; } else { sel = id; side = null; }
+  if (fromSide === undefined && id && inGraph(id)) side = null;
+  update();
+  if (!id){ emptyDetail(); return; }
+  $("right").classList.add("show");
+  const n = byId[id];
+  const role = {seed: "Seed paper", node: "In the graph", prior: `Prior work · cited by ${n.count} graph papers`, derivative: `Derivative work · cites ${n.count} graph papers`}[n.role];
+  const grp = n.group != null && n.group >= 0 && groups[n.group] ? `<span style="box-shadow:inset 0 0 0 1.5px ${gcol(n.group)}">${esc(groups[n.group].label)}</span>` : "";
+  const nb = (adj[id] || []).slice().sort((a, b) => b[1] - a[1]);
+  const lk = (n.links || []).filter(inGraph);
+  $("detail").innerHTML = `<h2>${esc(n.title)}</h2><div class="by">${esc(n.authors)}${n.venue ? " · " + esc(n.venue) : ""}</div>
+    <div class="kv"><span>${esc(role)}</span>${n.year ? `<span>${n.year}</span>` : ""}<span>${(n.cites || 0).toLocaleString()} citations</span>
+    ${n.role === "node" ? `<span title="${n.sim_text != null ? "blend of citation and text similarity" : "citation similarity"}">similarity ${n.sim.toFixed(2)}</span>` : ""}${n.found ? `<span title="also found outside the citation graph">via ${esc(n.found)}</span>` : ""}${relTxt(n.rel) ? `<span>${esc(relTxt(n.rel))}</span>` : ""}${grp}</div>
+    <div class="acts"><button class="btn" id="dsave">${saved.has(id) ? "★ Saved" : "☆ Save"}</button><button class="btn" id="dbib">Copy BibTeX</button>
+      <button class="btn" id="dbuild" title="Copies a request you can paste to Claude">Graph for this paper</button>${inGraph(id) ? `<button class="btn" id="dcenter">Center</button>` : ""}</div>
+    ${n.note ? `<div class="note">${esc(n.note)}</div>` : ""}
+    ${n.why && n.role === "node" ? `<div class="note"><b>Why similar</b> ${esc(n.why)} <span style="color:var(--mute)">(text ${Math.round(n.sim_text * 100)}/100${n.read ? ", read from " + (n.read === "abstract" ? "the abstract" : n.read === "title" ? "the title only" : "the full paper") : ""})</span></div>` : ""}
+    ${n.tldr ? `<div class="note"><b>TLDR</b> ${esc(n.tldr)}</div>` : ""}
+    ${n.card ? `<details class="card" open><summary><b>Paper card</b> <span style="color:var(--mute)">(${esc(n.card.kind || "")}, written by a small model from the ${n.read === "abstract" ? "abstract" : n.read === "title" ? "title only" : "full text"})</span></summary>
+      <p>${esc(n.card.one_line || "")}</p><p><b>Problem.</b> ${esc(n.card.problem || "")}</p><p><b>Approach.</b> ${esc(n.card.approach || "")}</p>
+      <p><b>Setting.</b> ${esc(n.card.setting || "")}</p><p><b>Evaluation.</b> ${esc(n.card.evaluation || "")}</p>
+      ${(n.card.terms || []).length ? `<p class="terms">${n.card.terms.map(t => `<span>${esc(t)}</span>`).join("")}</p>` : ""}</details>` : ""}
+    ${n.card ? `<details class="card"><summary><b>Abstract</b></summary><div class="abs">${esc(n.abstract || "No abstract available.")}</div></details>` : `<div class="abs">${esc(n.abstract || "No abstract available.")}</div>`}
+    <div class="links">${links(n)}</div>
+    ${nb.length ? `<h4>Most similar in the graph</h4>` + nb.slice(0, 8).map(([k, w]) => `<div class="nb" data-go="${k}"><span class="w">${w.toFixed(2)}</span><span>${esc(label(byId[k]))}: ${esc(byId[k].title)}</span></div>`).join("") : ""}
+    ${lk.length ? `<h4>${n.role === "prior" ? "Graph papers that cite it" : "Graph papers it cites"} (${lk.length})</h4>` + lk.map(k => `<div class="nb" data-go="${k}"><span>${esc(label(byId[k]))}: ${esc(byId[k].title)}</span></div>`).join("") : ""}`;
+  $("detail").querySelectorAll("[data-go]").forEach(el => el.onclick = () => select(el.dataset.go));
+  $("dsave").onclick = () => { toggleSave(id); select(id, side ? true : undefined); };
+  $("dbib").onclick = () => copy(bib(n), "BibTeX copied");
+  $("dbuild").onclick = () => copy(`Make a Connected-Papers-style similarity graph for ${n.arxiv ? "https://arxiv.org/abs/" + n.arxiv : n.doi ? "https://doi.org/" + n.doi : '"' + n.title + '"'}`, "Request copied: paste it to Claude");
+  if ($("dcenter")) $("dcenter").onclick = () => { const [x, y] = P[id]; vb = [x - vb[2] / 2, y - vb[3] / 2, vb[2], vb[3]]; setvb(); };
+}
+
+// ---------------------------------------------------------------- saving, export
+function toggleSave(id){ saved.has(id) ? saved.delete(id) : saved.add(id); store.set(SAVEKEY, [...saved]); renderList(); }
+function toast(m){ const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 1600); }
+function copy(text, msg){
+  const done = () => toast(msg);
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+  function fallback(){ const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); done(); } catch(e){ toast("Copy failed"); } ta.remove(); }
+}
+function download(name, text, type){
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+const ascii = s => String(s || "").normalize("NFKD").replace(/[^\x00-\x7f]/g, "");
+const bkeys = new Set();
+function bib(n){
+  const au = (n.authors_full && n.authors_full.length ? n.authors_full : (n.authors || "").split(",").map(s => s.trim()).filter(s => s && s !== "et al."));
+  const sur = ascii((au[0] || "anon").split(/\s+/).pop()).toLowerCase().replace(/[^a-z]/g, "") || "anon";
+  const w = ascii(n.title).toLowerCase().split(/[^a-z0-9]+/).find(x => x.length > 3 && !["with","from","that","this","towards","toward","using"].includes(x)) || "paper";
+  const key = sur + (n.year || "") + w;
+  const v = n.venue || "", isArx = !v || /arxiv/i.test(v);
+  const conf = /conference|proceedings|symposium|workshop|neurips|icml|iclr|cvpr|iccv|eccv|corl|icra|iros|rss|aaai|ijcai|acl|emnlp/i.test(v);
+  const type = isArx ? "misc" : conf ? "inproceedings" : "article";
+  const f = [["title", "{" + n.title + "}"], ["author", au.join(" and ")], ["year", n.year]];
+  if (!isArx) f.push([conf ? "booktitle" : "journal", v]);
+  if (n.doi) f.push(["doi", n.doi]);
+  if (n.arxiv){ f.push(["eprint", n.arxiv]); f.push(["archivePrefix", "arXiv"]); }
+  return `@${type}{${key},\n` + f.filter(x => x[1]).map(([k, x]) => `  ${k} = {${String(x).replace(/^\{(.*)\}$/, "{$1}")}}`).join(",\n") + "\n}\n";
+}
+function csv(){
+  const q = s => `"${String(s ?? "").replace(/"/g, '""')}"`;
+  const rows = [["list","openalex_id","title","authors","year","venue","citations","similarity","cluster","relation_to_seed","links_to_graph","doi","arxiv"]];
+  [...G.nodes.map(n => ["graph", n]), ...G.prior.map(n => ["prior", n]), ...G.derivative.map(n => ["derivative", n])].forEach(([l, n]) =>
+    rows.push([l, n.id, n.title, (n.authors_full && n.authors_full.length ? n.authors_full.join("; ") : n.authors), n.year, n.venue, n.cites,
+      n.sim ?? "", n.group != null && groups[n.group] ? groups[n.group].label : "", n.rel, n.count ?? "", n.doi, n.arxiv]));
+  return rows.map(r => r.map(q).join(",")).join("\n") + "\n";
+}
+const fname = (seed.short || seed.title).replace(/[^\w\-]+/g, "_").slice(0, 40);
+document.querySelector("#exportm > .btn").onclick = ev => { ev.stopPropagation(); $("exportm").classList.toggle("open"); };
+document.addEventListener("click", () => $("exportm").classList.remove("open"));
+document.querySelectorAll("#exportm .pop button").forEach(b => b.onclick = () => {
+  const x = b.dataset.x;
+  if (x === "bib-all") download(fname + "_graph.bib", G.nodes.map(bib).join("\n"), "text/plain");
+  if (x === "bib-saved"){ if (!saved.size) return toast("No saved papers yet: use ☆ to save some");
+    download(fname + "_saved.bib", [...saved].filter(id => byId[id]).map(id => bib(byId[id])).join("\n"), "text/plain"); }
+  if (x === "csv-all") download(fname + "_papers.csv", csv(), "text/csv");
+  if (x === "svg"){ const c = svg.cloneNode(true); const cs = getComputedStyle(document.documentElement);
+    c.setAttribute("xmlns", NS); c.setAttribute("style", `background:${cs.getPropertyValue("--bg")}`);
+    c.querySelectorAll(".edge").forEach(e => e.setAttribute("stroke", cs.getPropertyValue("--edge").trim()));
+    c.querySelectorAll(".lab,.hlab").forEach(e => { e.setAttribute("fill", e.getAttribute("fill") || cs.getPropertyValue("--ink2").trim());
+      e.setAttribute("stroke", cs.getPropertyValue("--halo").trim()); e.setAttribute("paint-order", "stroke"); e.setAttribute("font-family", "Helvetica, Arial, sans-serif"); });
+    c.querySelectorAll(".hull").forEach(e => e.setAttribute("fill-opacity", ".12"));
+    c.querySelectorAll(".node circle").forEach(e => e.setAttribute("stroke-width", "2.5"));
+    c.querySelectorAll(".dim").forEach(e => e.setAttribute("opacity", ".12"));
+    download(fname + "_graph.svg", new XMLSerializer().serializeToString(c), "image/svg+xml"); }
+  $("exportm").classList.remove("open");
+});
+
+// ---------------------------------------------------------------- side list
+let tab = "papers";
+const YMIN = Math.min(...[...G.nodes, ...G.prior, ...G.derivative].map(n => n.year).filter(Boolean));
+const YMAX = Math.max(...[...G.nodes, ...G.prior, ...G.derivative].map(n => n.year).filter(Boolean));
+["ya", "yb"].forEach((k, i) => { const e = $(k); e.min = YMIN; e.max = YMAX; e.value = i ? YMAX : YMIN; e.step = 1;
+  e.oninput = () => { if (+$("ya").value > +$("yb").value) (k === "ya" ? $("yb") : $("ya")).value = e.value; yrTxt(); renderList(); update(); }; });
+function yrTxt(){ $("ylo").textContent = $("ya").value; $("yhi").textContent = $("yb").value; }
+yrTxt();
+function item(n){
+  const graph = inGraph(n.id), fill = n.role === "seed" ? (theme === "dark" ? "#f5f7fa" : "#111827") : graph ? (cmode === "year" ? ycol(n.year) : gcol(n.group)) : "transparent";
+  const ring = graph ? gcol(n.group) : "var(--mute)";
+  const extra = n.role === "prior" ? `cited by ${n.count} graph papers` : n.role === "derivative" ? `cites ${n.count} graph papers` : n.role === "seed" ? "seed" : `sim ${n.sim.toFixed(2)}`;
+  const rel = n.rel === "none" ? `<span class="chip none">no citation link</span>` : n.rel && n.rel !== "unknown" && n.rel !== "seed" ? `<span class="chip">${esc(n.rel)}</span>` : "";
+  return `<div class="item${matches(n) ? "" : " off"}" data-id="${n.id}"><i class="dot" style="background:${fill};border-color:${ring}"></i>
+    <div style="flex:1;min-width:0"><div class="t">${esc(n.title)}</div><div class="s">${esc(label(n))}${n.venue ? " · " + esc(n.venue.length > 38 ? n.venue.slice(0, 36) + "…" : n.venue) : ""} · ${(n.cites || 0).toLocaleString()} cites · ${extra}${rel}</div></div>
+    <button class="star${saved.has(n.id) ? " on" : ""}" data-star="${n.id}" title="Save">${saved.has(n.id) ? "★" : "☆"}</button></div>`;
+}
+const SORTS = {sim: (a, b) => (b.sim ?? 0) - (a.sim ?? 0), year: (a, b) => (b.year || 0) - (a.year || 0), yearasc: (a, b) => (a.year || 9999) - (b.year || 9999),
+  cites: (a, b) => (b.cites || 0) - (a.cites || 0), count: (a, b) => (b.count || 0) - (a.count || 0), title: (a, b) => a.title.localeCompare(b.title)};
+function guideHTML(){
+  const link = s => { let out = "", last = 0; const src = esc(s), re = /\s*\[\[(\w+)\]\]/g; let m;
+    while ((m = re.exec(src))){ out += src.slice(last, m.index); last = re.lastIndex; const n = byId[m[1]]; if (!n) continue;
+      const lab = esc(label(n)), i = out.length - lab.length;
+      if (i >= 0 && out.slice(i).toLowerCase() === lab.toLowerCase()) out = out.slice(0, i) + `<a data-go="${n.id}">${out.slice(i)}</a>`;
+      else out += ` <a data-go="${n.id}">${lab}</a>`; }
+    return out + src.slice(last); };
+  let h = `<div class="guide">${G.message ? `<p><b>${link(G.message)}</b></p>` : ""}${(G.narrative || []).map(p => `<p>${link(p)}</p>`).join("")}`;
+  if (groups.length) h += `<h3>Clusters</h3>` + groups.map((g, i) => `<p><i class="sw" style="background:${gcol(i)};display:inline-block"></i> <b>${esc(g.label)}</b>${g.desc ? " — " + esc(g.desc) : ""}</p>`).join("");
+  if (G.reading && G.reading.length) h += `<h3>Suggested reading order</h3><ol>${G.reading.map(id => byId[id] ? `<li><a data-go="${id}">${esc(label(byId[id]))}</a>: ${esc(byId[id].title)}</li>` : "").join("")}</ol>`;
+  const un = G.nodes.filter(n => n.rel === "none").sort(SORTS.sim).slice(0, 6);
+  if (un.length) h += `<h3>Similar, with no citation link to the seed</h3><p style="font-size:12.5px;color:var(--mute)">A citation tree would miss these. Reference lists can be incomplete, so treat this as "no link found".</p><ol>${un.map(n => `<li><a data-go="${n.id}">${esc(label(n))}</a>: ${esc(n.title)}</li>`).join("")}</ol>`;
+  if (!G.message && !(G.narrative || []).length) h += `<p style="color:var(--mute)">No guide was written for this map.</p>`;
+  return h + "</div>";
+}
+function aboutHTML(){
+  const rows = [["Seed", esc(seed.title) + (seed.year ? ` (${seed.year})` : "")], ["Seed references found", st.seed_refs ?? "?"],
+    ["Citing works sampled", st.citers ?? "?"], ["Works citing the seed's references", st.coupled ?? "?"], ["Local corpus", st.corpus ?? "?"],
+    ["Candidates scored", st.pool ?? "?"], ["Sources", esc(srcs) + (st.s2 === false ? " (Semantic Scholar skipped)" : "")],
+    ["Build time", st.seconds != null ? st.seconds + " s" : "?"], ["Built", esc(G.generated || "?")]];
+  if (st.extra && Object.keys(st.extra).length) rows.splice(6, 0, ["Extra candidates", Object.entries(st.extra).map(([k, v]) => `${v} from ${esc(k)}`).join(", ")]);
+  if (st.backfill && Object.keys(st.backfill).length) rows.splice(6, 0, ["References backfilled", Object.entries(st.backfill).map(([k, v]) => `${v} via ${esc(k)}`).join(", ")]);
+  if (st.s2_used && Object.keys(st.s2_used).length) rows.splice(6, 0, ["Semantic Scholar added", Object.entries(st.s2_used).map(([k, v]) => `${v} ${esc(k)}`).join(", ")]);
+  const lm = st.llm;
+  if (lm) rows.splice(6, 0, ["Papers read by the model", `${lm.read} (${lm.full_text} full text, ${lm.read - lm.full_text - (lm.title_only || 0)} abstract only${lm.title_only ? ", " + lm.title_only + " title only" : ""}) · ${esc(lm.model)} · $${(lm.cost_usd || 0).toFixed(3)}`]);
+  return `<div class="guide"><h3>How this map was made</h3>
+  <p>The papers most similar to the seed were found in a local corpus: works that cite the seed, works that cite the seed's references, and their reference lists. Each paper is described by its references and by the corpus works that cite it. Two papers are similar when they share rare references (bibliographic coupling) or are cited by the same works (co-citation). The most similar papers form the graph, clusters come from community detection, and the layout places similar papers close together.</p>
+  ${st.llm ? `<p>A small language model (${esc(st.llm.model)}) also read each candidate, from the full paper where an open copy exists and from the abstract otherwise, and wrote a paper card. It then scored how similar each paper is to the seed and to the other graph papers from those cards. The final similarity is ${Math.round((1 - st.llm.text_weight) * 100)}% citation similarity and ${Math.round(st.llm.text_weight * 100)}% this text similarity. Model scores can be wrong; the "Why similar" line shows its reason.</p>` : ""}
+  <p><b>Prior works</b> are older papers cited by many graph papers. <b>Derivative works</b> cite many graph papers (surveys, follow-ups).</p>
+  <h3>Coverage</h3><table>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}</table>
+  ${(G.notes || []).length ? `<h3>Notes</h3><ul>${G.notes.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+  <h3>Data</h3><p>OpenAlex (CC0), Semantic Scholar, arXiv. Citation links can be missing for recent preprints.</p></div>`;
+}
+function renderList(){
+  const box = $("list"), lists = tab === "papers" || tab === "prior" || tab === "derivative" || tab === "saved";
+  $("tools").style.display = lists ? "" : "none";
+  document.querySelector('#sort option[value="count"]').disabled = !(tab === "prior" || tab === "derivative");
+  document.querySelector('#sort option[value="cluster"]').disabled = tab !== "papers";
+  if ((tab !== "papers" && $("sort").value === "cluster") || ((tab === "papers" || tab === "saved") && $("sort").value === "count")) $("sort").value = tab === "papers" ? "cluster" : tab === "saved" ? "sim" : "count";
+  if (tab === "guide" || tab === "about"){
+    box.innerHTML = tab === "guide" ? guideHTML() : aboutHTML();
+    box.querySelectorAll("[data-go]").forEach(el => el.onclick = () => select(el.dataset.go));
+    return;
+  }
+  const s = $("sort").value;
+  let h = "";
+  if (tab === "papers" && s === "cluster"){
+    [-1, ...groups.map((_, i) => i)].forEach(gi => { const ns = G.nodes.filter(n => n.group === gi).sort(SORTS.sim); if (!ns.length) return;
+      if (gi >= 0) h += `<div class="grp"><i class="sw" style="background:${gcol(gi)}"></i>${esc(groups[gi].label)} <small>${ns.length}</small></div>`;
+      h += ns.map(item).join(""); });
+  } else {
+    const src = tab === "papers" ? G.nodes : tab === "saved" ? [...saved].map(id => byId[id]).filter(Boolean) : G[tab];
+    const intro = {prior: "Older works cited by many papers in the graph (likely foundations). Click one to see which graph papers cite it.",
+      derivative: "Works that cite many papers in the graph (likely surveys or follow-ups). Click one to see which graph papers it cites.",
+      saved: "Papers you starred (kept in this browser). Export them from the Export menu.", papers: ""}[tab];
+    if (intro) h += `<div class="hint">${intro}</div>`;
+    const ns = src.slice().sort(SORTS[s] || SORTS.sim);
+    h += ns.map(item).join("") || `<div class="hint">${tab === "saved" ? "Nothing saved yet: click ☆ on a paper." : "None found."}</div>`;
+  }
+  box.innerHTML = h;
+  box.querySelectorAll(".item").forEach(el => {
+    el.onclick = ev => { if (ev.target.dataset.star) return; select(el.dataset.id, inGraph(el.dataset.id) ? undefined : true); };
+    el.onmouseenter = () => { if (inGraph(el.dataset.id)){ hoverRow = el.dataset.id; update(); } };
+    el.onmouseleave = () => { if (hoverRow){ hoverRow = null; update(); } };
+  });
+  box.querySelectorAll("[data-star]").forEach(b => b.onclick = ev => { ev.stopPropagation(); toggleSave(b.dataset.star); if (sel === b.dataset.star || side === b.dataset.star) select(b.dataset.star, side ? true : undefined); });
+  update();
+}
+function setTab(t){ tab = t; document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === t));
+  if (t !== "prior" && t !== "derivative" && side){ side = null; emptyDetail(); } renderList(); }
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => setTab(b.dataset.tab));
+["q", "fnone", "fpdf"].forEach(k => $(k).addEventListener("input", () => { renderList(); update(); }));
+$("sort").onchange = renderList;
+document.querySelectorAll("#cmode button").forEach(b => b.onclick = () => { cmode = b.dataset.c;
+  document.querySelectorAll("#cmode button").forEach(x => x.classList.toggle("on", x === b)); paint(); drawLegend(); renderList(); if (!sel && !side) emptyDetail(); });
+$("showlab").onchange = () => { showLab = $("showlab").checked; relabel(); };
+$("showhull").onchange = () => { $("hulls").style.display = $("showhull").checked ? "" : "none"; relabel(); };
+document.addEventListener("keydown", ev => {
+  if (ev.target.tagName === "INPUT" && ev.key !== "Escape") return;
+  if (ev.key === "/"){ ev.preventDefault(); if (!["papers","prior","derivative","saved"].includes(tab)) setTab("papers"); $("q").focus(); }
+  else if (ev.key === "Escape"){ $("q").blur(); clusterOn = null; select(null); }
+  else if (ev.key === "f") fit();
+});
+
+// ---------------------------------------------------------------- start
+placeNodes(); drawEdges(); drawHulls(); paint(); drawLegend(); emptyDetail();
+setTab(G.message || (G.narrative || []).length ? "guide" : "papers");
+fit();
+new ResizeObserver(() => relabel()).observe(svg);
+</script>
+</body>
+</html>

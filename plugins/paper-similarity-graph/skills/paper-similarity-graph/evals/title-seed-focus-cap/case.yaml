@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: title-seed-focus-cap
+expected_outcome: |
+  Resolves Code as Policies from its title, keeps about 30 papers, ranks toward LLM code generation for robot control (focus applied), clusters and guide reflect that angle, report lists coverage.

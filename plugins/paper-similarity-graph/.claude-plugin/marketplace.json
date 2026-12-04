@@ -1,0 +1,14 @@
+{
+  "name": "paper-similarity-graph",
+  "description": "Connected-Papers-style literature maps for Claude Code.",
+  "owner": {
+    "name": "K2YOUNG"
+  },
+  "plugins": [
+    {
+      "name": "paper-similarity-graph",
+      "source": ".",
+      "description": "Build a similarity map of papers around one seed paper (arXiv link, DOI or title) and publish it as an interactive HTML page. Skill: /paper-similarity-graph:paper-similarity-graph"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: arxiv-seed-openvla
+expected_outcome: |
+  An interactive HTML similarity map around OpenVLA with about 40 papers linked by co-citation/coupling, named clusters, prior and derivative works, and a short report including papers similar to OpenVLA that neither cite it nor are cited by it.
