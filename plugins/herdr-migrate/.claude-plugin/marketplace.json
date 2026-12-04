@@ -1,0 +1,14 @@
+{
+  "name": "herdr-migrate",
+  "description": "Move local coding agents into one Herdr app window and route between them with hc.",
+  "owner": {
+    "name": "K2YOUNG"
+  },
+  "plugins": [
+    {
+      "name": "herdr-migrate",
+      "source": ".",
+      "description": "One Herdr app space with a tab per agent (Claude, Codex, agy, Copilot), sessions carried over, plus hcroute.py for /hybrid-agent-orchestrator. Skill: /herdr-migrate:herdr-migrate"
+    }
+  ]
+}

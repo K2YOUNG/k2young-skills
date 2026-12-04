@@ -1,0 +1,11 @@
+{
+  "name": "herdr-migrate",
+  "version": "0.1.0",
+  "description": "Move Claude Code, Codex and Antigravity (agy) out of separate apps into one Herdr desktop-app window, one tab per agent, each resuming its existing conversation, and give hybrid-agent-orchestrator an hc transport (hcroute.py). Windows first, also macOS and Linux; local agents.",
+  "author": {
+    "name": "K2YOUNG"
+  },
+  "homepage": "https://github.com/K2YOUNG/herdr-migrate-plugin",
+  "repository": "https://github.com/K2YOUNG/herdr-migrate-plugin",
+  "license": "MIT"
+}
