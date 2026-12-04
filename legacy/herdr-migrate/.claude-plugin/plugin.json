@@ -1,0 +1,13 @@
+{
+  "name": "herdr-migrate",
+  "version": "2.0.0",
+  "description": "Moved: every K2YOUNG skill now lives in the single k2young plugin (/k2young:<skill>). This stub has no skills; updating it installs k2young, which then removes this stub on its own.",
+  "author": {
+    "name": "K2YOUNG"
+  },
+  "homepage": "https://github.com/K2YOUNG/k2young-skills",
+  "license": "MIT",
+  "dependencies": [
+    "k2young"
+  ]
+}

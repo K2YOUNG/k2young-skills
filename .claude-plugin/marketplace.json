@@ -1,45 +1,51 @@
 {
   "name": "k2young",
-  "description": "K2YOUNG's Claude Code plugins in one marketplace. Install `all` to get every plugin; updates come through this marketplace.",
+  "description": "K2YOUNG's Claude Code skills. Install the k2young plugin; every skill is then /k2young:<skill>.",
   "owner": {
     "name": "K2YOUNG"
   },
   "plugins": [
     {
-      "name": "all",
-      "source": "./plugins/all",
-      "description": "Installs every K2YOUNG plugin listed here, so you install and update once.",
+      "name": "k2young",
+      "source": "./plugins/k2young",
+      "description": "All K2YOUNG skills in one plugin: /k2young:paper-similarity-graph, /k2young:hybrid-agent-orchestrator, /k2young:herdr-fleet, /k2young:herdr-migrate, /k2young:ledger-to-notion.",
       "category": "bundle"
     },
     {
+      "name": "all",
+      "source": "./legacy/all",
+      "description": "Moved into the k2young plugin. Kept only so old installs update into k2young; do not install.",
+      "category": "deprecated"
+    },
+    {
       "name": "paper-similarity-graph",
-      "source": "./plugins/paper-similarity-graph",
-      "description": "Connected-Papers-style similarity map around one seed paper (arXiv link, DOI or title), with Haiku reading the full papers. Skill: /paper-similarity-graph:paper-similarity-graph",
-      "category": "research"
+      "source": "./legacy/paper-similarity-graph",
+      "description": "Moved into the k2young plugin. Kept only so old installs update into k2young; do not install.",
+      "category": "deprecated"
     },
     {
       "name": "hybrid-agents",
-      "source": "./plugins/hybrid-agents",
-      "description": "Route work between Claude, Codex CLI, Antigravity (agy) and Herdr sessions by task type. Skill: /hybrid-agents:hybrid-agent-orchestrator",
-      "category": "agents"
+      "source": "./legacy/hybrid-agents",
+      "description": "Moved into the k2young plugin. Kept only so old installs update into k2young; do not install.",
+      "category": "deprecated"
     },
     {
       "name": "herdr-fleet",
-      "source": "./plugins/herdr-fleet",
-      "description": "Watch, message, approve, nudge and restart coding agents across machines in Herdr, dry-run first. Skill: /herdr-fleet:herdr-fleet",
-      "category": "agents"
+      "source": "./legacy/herdr-fleet",
+      "description": "Moved into the k2young plugin. Kept only so old installs update into k2young; do not install.",
+      "category": "deprecated"
     },
     {
       "name": "herdr-migrate",
-      "source": "./plugins/herdr-migrate",
-      "description": "Move Claude Code, Codex and Antigravity into one Herdr app window (Windows-friendly). Skill: /herdr-migrate:herdr-migrate",
-      "category": "agents"
+      "source": "./legacy/herdr-migrate",
+      "description": "Moved into the k2young plugin. Kept only so old installs update into k2young; do not install.",
+      "category": "deprecated"
     },
     {
       "name": "ledger-to-notion",
-      "source": "./plugins/ledger-to-notion",
-      "description": "Payment screenshots, receipts and card/bank exports into a Notion household ledger, preview first. Skill: /ledger-to-notion:ledger-to-notion",
-      "category": "productivity"
+      "source": "./legacy/ledger-to-notion",
+      "description": "Moved into the k2young plugin. Kept only so old installs update into k2young; do not install.",
+      "category": "deprecated"
     }
   ]
 }
