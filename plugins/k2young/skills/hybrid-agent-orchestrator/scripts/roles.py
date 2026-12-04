@@ -34,32 +34,57 @@ DEFAULTS = {
 
 
 def path():
-    return os.environ.get("HYBRID_AGENTS_CONFIG") or os.path.expanduser("~/.config/hybrid-agents/config.json")
+    # abspath: a bare filename in $HYBRID_AGENTS_CONFIG must still have a directory for save()
+    return os.path.abspath(os.path.expanduser(
+        os.environ.get("HYBRID_AGENTS_CONFIG") or "~/.config/hybrid-agents/config.json"))
+
+
+def problem(key, value):
+    """Why key=value is not a valid setting, or None when it is."""
+    if key not in DEFAULTS:
+        return f"unknown key {key!r}; keys: {', '.join(DEFAULTS)}"
+    if key == "main" and value not in AGENTS + ("invoker",):
+        return f"main must be one of {', '.join(AGENTS + ('invoker',))}"
+    if key in JOBS and value not in AGENTS:
+        return f"{key} must be one of {', '.join(AGENTS)}"
+    if key == "reuse" and value not in ("ask", "new"):
+        return "reuse must be ask or new"
+    return None
+
+
+def check(key, value):
+    err = problem(key, value)
+    if err:
+        raise SystemExit(err)
 
 
 def load():
+    """Effective config and whether it is complete and valid ("configured").
+
+    A missing, unreadable or hand-edited file with a bad value falls back to the defaults for
+    the bad keys and reports configured=False, so the skill asks the user again."""
     cfg = dict(DEFAULTS)
     p = path()
     configured = os.path.exists(p)
     if configured:
         try:
             with open(p) as f:
-                cfg.update({k: v for k, v in json.load(f).items() if k in DEFAULTS})
+                saved = json.load(f)
+            if not isinstance(saved, dict):
+                raise ValueError("not a JSON object")
         except Exception as e:  # a broken file must not stop the skill
             print(f"warning: could not read {p}: {e}; using defaults", file=sys.stderr)
-            configured = False
+            return cfg, False
+        for k, v in saved.items():
+            if k not in DEFAULTS:
+                continue
+            err = problem(k, v)
+            if err:
+                print(f"warning: {p}: {err} (got {v!r}); using the default {DEFAULTS[k]!r}", file=sys.stderr)
+                configured = False
+            else:
+                cfg[k] = v
     return cfg, configured
-
-
-def check(key, value):
-    if key not in DEFAULTS:
-        raise SystemExit(f"unknown key {key!r}; keys: {', '.join(DEFAULTS)}")
-    if key == "main" and value not in AGENTS + ("invoker",):
-        raise SystemExit(f"main must be one of {', '.join(AGENTS + ('invoker',))}")
-    if key in JOBS and value not in AGENTS:
-        raise SystemExit(f"{key} must be one of {', '.join(AGENTS)}")
-    if key == "reuse" and value not in ("ask", "new"):
-        raise SystemExit("reuse must be ask or new")
 
 
 def save(cfg):

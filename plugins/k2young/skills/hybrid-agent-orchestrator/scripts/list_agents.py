@@ -4,6 +4,9 @@ instead of starting a new session.
 
   list_agents.py [--platform claude|codex|agy|copilot] [--json]
 
+Text output: one line per agent, then its send / wait / read commands. --json gives the same
+as {"agents": [{platform, via, id, label, status, cwd, send, wait, read}, ...]}.
+
 Sources (each is skipped silently when its tool is not installed or not answering):
   hc      Herdr app terminals (`hc ls --json`)
   herdr   herdr terminal-multiplexer panes (`herdr agent list`)
@@ -22,7 +25,8 @@ import sys
 KIND = {  # what each tool reports -> platform name used by roles.py
     "claude-code": "claude", "claude": "claude",
     "codex": "codex",
-    "antigravity": "agy", "agy": "agy", "gemini": "agy",
+    "antigravity": "agy", "agy": "agy",
+    "gemini": "gemini",  # plain Gemini CLI: not agy, and not a role platform
     "copilot": "copilot",
 }
 
@@ -79,7 +83,8 @@ def from_herdr():
             "label": labels.get(pid) or p.get("label") or p.get("terminal_title_stripped") or pid,
             "status": p.get("agent_status") or "unknown", "cwd": p.get("cwd"),
             "send": f"herdr agent prompt {pid} <contract>",
-            "wait": f"herdr agent wait {pid} --until idle --until done --until blocked",
+            # bounded like the skill's other waits (10 min); on timeout, read the screen
+            "wait": f"herdr agent wait {pid} --until idle --until done --until blocked --timeout 600000",
             "read": f"herdr agent read {pid}",
         })
     return out
@@ -102,6 +107,8 @@ def main(argv):
         return
     for a in agents:
         print(f"{a['platform']:<8} {a['via']:<6} {a['id']:<16} {a['status']:<8} {a['label']}  ({a.get('cwd') or '-'})")
+        for k in ("send", "wait", "read"):
+            print(f"    {k}: {a[k]}")
 
 
 if __name__ == "__main__":

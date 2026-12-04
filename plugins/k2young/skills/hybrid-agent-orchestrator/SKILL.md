@@ -16,8 +16,10 @@ In the rest of this file, "Claude" in the orchestrator columns means "the main a
 
 ## 0. Setup: main agent and roles (first run, or when the user asks to change them)
 
-Run `python3 "${CLAUDE_SKILL_DIR}/scripts/roles.py" show` at the start of every run.
+Run `python3 "${CLAUDE_SKILL_DIR}/scripts/roles.py" show` at the start of every run. Every `roles.py` command below means `python3 "${CLAUDE_SKILL_DIR}/scripts/roles.py" …`.
 
+- **Nobody can answer** (headless `claude -p` / `codex exec` / `agy -p`, a delegated child agent, or a sandbox where `roles.py init` cannot write the config) → do not ask and do not save: use the defaults for this run, plus any agents the request itself names, and say once in the final report that `roles.py init` sets the roles.
+- **The request already names the agents** ("let Codex write this") → use them for this request without asking the setup questions; ask them at the next run that does not.
 - `"configured": false` → before any other work, ask the user (one question per item, in their language; use a multiple-choice tool such as AskUserQuestion if you have one, otherwise a short numbered list, and wait for the answer):
   1. **Main agent** (orchestrator): `invoker` (whichever agent runs this skill; default), `claude`, `codex`, `agy` or `copilot`.
   2. **Lead per job**, each `claude`, `codex`, `agy` or `copilot`: `coding` (default claude), `prose` (default agy), `design` = figures and pages (default codex), `bulk` = token-heavy mechanical work (default agy), `review` = second-opinion review (default codex).
@@ -38,7 +40,7 @@ The **Lead** column shows the defaults. The saved roles replace them: coding →
 | Coding of any size: architecture, multi-file changes, bugs, scripts, experiments code | **Claude** (the `coding` role; it stays the coder even when another agent orchestrates) | Owner | `review` role (default Codex) for a second opinion; `bulk` role for tests and boilerplate |
 | Token-heavy mechanical work: scaffolding, test generation, migrations, long-log or long-PDF summaries, repo sweeps | **agy `flash`** (deterministic bulk) or **Codex** | Writes the contract, verifies the digest and diff | — |
 
-If the lead agent is unavailable (quota, auth, repeated timeout), fall back in this order: prose agy → Codex → Claude (say so); design Codex → agy `pro` → Claude (say so); bulk agy `flash` → Codex → Claude.
+If a role's agent is unavailable (quota, auth, not installed, repeated timeout), fall back along that role's default chain, skipping the agent that failed: prose agy `pro` → Codex; design Codex → agy `pro`; bulk agy `flash` → Codex; review Codex → agy `pro`; coding Claude → Codex. Then Copilot, if installed and not the one that failed. Last, the main agent does the job itself. Say in the report which agent did the job and why. A choice the user made in this request overrides the chain.
 
 ### Writer mode (prose): the orchestrator never drafts the text
 
@@ -73,10 +75,10 @@ Break-even: a delegation costs a contract + a digest + a verification. Skip it f
 Decide this per target agent type, once per run, before the first delegation to it.
 
 1. **New session without asking** when the saved `reuse` is `new`, when the user said to use new sessions for this request, or when nothing suitable is running.
-2. Otherwise **discover running agents** of the role's platform: `python3 "${CLAUDE_SKILL_DIR}/scripts/list_agents.py" --platform <claude|codex|agy|copilot>` (Herdr app `hc` terminals and herdr panes; it skips tools that are not installed and leaves out your own terminal). A Claude orchestrator also checks `ListAgents` for Claude sessions over Remote Control.
+2. Otherwise **discover running agents** of the role's platform: `python3 "${CLAUDE_SKILL_DIR}/scripts/list_agents.py" --platform <claude|codex|agy|copilot> --json` (Herdr app `hc` terminals and herdr panes; it skips tools that are not installed and leaves out your own terminal). A Claude orchestrator also checks `ListAgents` for Claude sessions over Remote Control.
 3. **Ask the user which one to use**: list each candidate with its label, machine/path, status and working dir, plus "Start a new session". One question per platform per run; reuse the answer for every later component of this run. Do not save it: addresses change when agents restart.
 4. Only hand work to an agent that is `idle` or `done`. If the chosen one is `working` or `blocked`, tell the user and offer to wait, pick another, or start a new session. Never type into an agent's unsent draft.
-5. **Talk to the chosen agent on its own channel**: the `send` / `wait` / `read` commands that `list_agents.py` prints for it (`hc send` → `hc wait` → `hc read`, or `herdr agent prompt` → `herdr agent wait` → `herdr agent read`), or `SendMessage` for a Claude session. Every message is a delegation contract (section 4).
+5. **Talk to the chosen agent on its own channel**: the `send` / `wait` / `read` commands that `list_agents.py` gives for it (`hc send` → `hc wait` → `hc read`, or `herdr agent prompt` → `herdr agent wait` → `herdr agent read`), or `SendMessage` for a Claude session. Every message is a delegation contract (section 4). The herdr wait gives up after 10 minutes (`hc wait` checks in sooner): then read the agent's screen, and tell the user if it is stuck rather than waiting again blindly.
 6. An existing agent keeps its own context, settings and permission rules. State what is new rather than assuming it knows the task; tell it where to put results. It may decline instructions relayed from another agent and want the user to confirm in its own window: if so, tell the user, do not argue.
 7. A remote agent (an `hc` address like `machine/t7`) works on that machine's files. Send content or paths that exist there, and get results back through its screen or its messages, not through local files.
 
