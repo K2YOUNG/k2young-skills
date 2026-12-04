@@ -39,17 +39,16 @@ Only want one? Install it by name, e.g. `claude plugin install herdr-fleet@k2you
 ## Moving from an old standalone install
 
 Every plugin now lives in this repo under `plugins/`. The old single-plugin repos
-(`K2YOUNG/<name>-plugin`) are no longer updated. If you installed a plugin from one of them,
-switch once, or you will end up with two copies of the same skills:
+(`K2YOUNG/<name>-plugin`) are archived and no longer updated.
 
-```
-claude plugin uninstall herdr-fleet@herdr-fleet        # one line per plugin you had, e.g. ledger-to-notion@ledger-to-notion
-claude plugin marketplace remove herdr-fleet           # and its old marketplace
-claude plugin marketplace add K2YOUNG/k2young-skills
-claude plugin install all@k2young                      # or just the ones you want, e.g. herdr-fleet@k2young
-```
+**Just install from here, as above.** At the next session start, each plugin checks whether you
+still have its old standalone copy (`<name>@<name>`). If so, it uninstalls that copy and removes the
+old marketplace, then tells you to restart. Plugins you have not installed from `k2young` yet
+are left alone. Nothing is lost: none of these plugins keep settings tied to the old install.
 
-Nothing is lost: none of these plugins keep settings tied to the old install.
+To do it by hand instead (or for a copy installed for another project), see the
+[v1.0.1 release](https://github.com/K2YOUNG/k2young-skills/releases/tag/v1.0.1):
+`claude plugin uninstall <name>@<name>` and `claude plugin marketplace remove <name>`.
 
 ## Stay up to date
 
@@ -79,6 +78,8 @@ Claude Code does not auto-update third-party marketplaces unless you turn it on.
   `.claude-plugin/marketplace.json`, add its name to `dependencies` in
   `plugins/all/.claude-plugin/plugin.json`, and bump the bundle's `version`. Users get it on their next
   `claude plugin update all@k2young`.
+- Every plugin ships `hooks/migrate-standalone.sh` (cleans up old standalone installs). The source is
+  `scripts/migrate-standalone.sh`: edit it there and copy it into every `plugins/<name>/hooks/` (a new plugin too).
 - Check with `claude plugin validate .` before pushing.
 ---
 
@@ -111,16 +112,11 @@ claude plugin install all@k2young
 
 ### 예전 단독 설치에서 옮기기
 
-모든 플러그인이 이제 이 저장소의 `plugins/` 아래에 있습니다. 예전 개별 저장소(`K2YOUNG/<이름>-plugin`)는 더 이상 업데이트되지 않습니다. 거기서 설치했다면 한 번만 옮겨 주세요. 그대로 두고 새로 설치하면 같은 스킬이 두 벌 생깁니다.
+모든 플러그인이 이제 이 저장소의 `plugins/` 아래에 있습니다. 예전 개별 저장소(`K2YOUNG/<이름>-plugin`)는 보관(archive)되어 더 이상 업데이트되지 않습니다.
 
-```
-claude plugin uninstall herdr-fleet@herdr-fleet        # 설치했던 플러그인마다 한 줄씩 (예: ledger-to-notion@ledger-to-notion)
-claude plugin marketplace remove herdr-fleet           # 예전 마켓플레이스도 삭제
-claude plugin marketplace add K2YOUNG/k2young-skills
-claude plugin install all@k2young                      # 필요한 것만: 예) herdr-fleet@k2young
-```
+**위의 설치 방법대로 여기서 설치하기만 하면 됩니다.** 다음 세션을 시작할 때 각 플러그인이 예전 단독 설치본(`<이름>@<이름>`)이 남아 있는지 확인하고, 있으면 그것과 예전 마켓플레이스를 지운 뒤 재시작하라고 알려 줍니다. 아직 `k2young`에서 설치하지 않은 플러그인은 건드리지 않습니다. 설정은 없어지지 않습니다.
 
-설정은 없어지지 않습니다. 이 플러그인들은 예전 설치에 묶인 설정을 따로 저장하지 않습니다.
+직접 하려면(또는 다른 프로젝트에 설치된 경우) [v1.0.1 릴리스](https://github.com/K2YOUNG/k2young-skills/releases/tag/v1.0.1)를 보세요: `claude plugin uninstall <이름>@<이름>`, `claude plugin marketplace remove <이름>`.
 
 ### 업데이트
 
