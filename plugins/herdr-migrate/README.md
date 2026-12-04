@@ -20,11 +20,11 @@ Before                                   After
 
 ```sh
 # from GitHub, once published
-claude plugin marketplace add K2YOUNG/herdr-migrate-plugin
+claude plugin marketplace add K2YOUNG/k2young-skills
 # or from a local copy of this folder
-claude plugin marketplace add C:\path\to\herdr-migrate-plugin
+claude plugin marketplace add C:\path\to\k2young-skills
 
-claude plugin install herdr-migrate@herdr-migrate
+claude plugin install herdr-migrate@k2young
 ```
 
 You also need the **Herdr app** (it brings `hc`): on Windows run

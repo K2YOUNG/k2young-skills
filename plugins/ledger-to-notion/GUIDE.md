@@ -9,7 +9,7 @@ The skill works in Claude Code only, and it talks to you in Korean. It knows Kor
 Paste this into Claude Code:
 
 ```
-Follow https://github.com/K2YOUNG/ledger-to-notion-plugin/blob/main/GUIDE.md to install and set up the ledger-to-notion plugin for me. Run the commands yourself, and stop and tell me whenever I need to do something.
+Follow https://github.com/K2YOUNG/k2young-skills/blob/main/plugins/ledger-to-notion/GUIDE.md to install and set up the ledger-to-notion plugin for me. Run the commands yourself, and stop and tell me whenever I need to do something.
 ```
 
 ## For AI agents helping a user
@@ -44,8 +44,8 @@ Never type a password or token for the user.
 Run these two lines in a terminal:
 
 ```
-claude plugin marketplace add K2YOUNG/ledger-to-notion-plugin
-claude plugin install ledger-to-notion@ledger-to-notion
+claude plugin marketplace add K2YOUNG/k2young-skills
+claude plugin install ledger-to-notion@k2young
 ```
 
 ## Step 2. Check the install
@@ -129,12 +129,12 @@ Pause or delete the routine yourself at claude.ai/code/routines.
 ## Update and remove
 
 ```
-claude plugin marketplace update ledger-to-notion
-claude plugin update ledger-to-notion@ledger-to-notion
+claude plugin marketplace update k2young
+claude plugin update ledger-to-notion@k2young
 ```
 
 ```
-claude plugin uninstall ledger-to-notion@ledger-to-notion
+claude plugin uninstall ledger-to-notion@k2young
 ```
 
 To remove your saved settings too, delete the `~/.claude/ledger-to-notion-personal/` folder. Delete any reminder routine separately at claude.ai/code/routines.

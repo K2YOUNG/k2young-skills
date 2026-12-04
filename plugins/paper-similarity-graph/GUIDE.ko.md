@@ -22,8 +22,8 @@ pdftotext -v          # 선택: PDF로만 있는 논문을 읽을 때 사용
 ## 2. 플러그인 설치
 
 ```sh
-claude plugin marketplace add K2YOUNG/paper-similarity-graph-plugin
-claude plugin install paper-similarity-graph@paper-similarity-graph
+claude plugin marketplace add K2YOUNG/k2young-skills
+claude plugin install paper-similarity-graph@k2young
 ```
 
 **(직접)** Claude Code를 다시 시작해야 스킬이 로드됩니다.

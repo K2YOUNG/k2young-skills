@@ -23,14 +23,14 @@ New here? Read the step-by-step guide: [English](GUIDE.md) · [한국어](GUIDE.
 Or let your coding agent do it. Paste this into Claude Code:
 
 ```
-Follow https://github.com/K2YOUNG/herdr-fleet-plugin/blob/main/GUIDE.md to install and set up the herdr-fleet plugin for me. Run the commands yourself, and stop and tell me whenever I need to do something.
+Follow https://github.com/K2YOUNG/k2young-skills/blob/main/plugins/herdr-fleet/GUIDE.md to install and set up the herdr-fleet plugin for me. Run the commands yourself, and stop and tell me whenever I need to do something.
 ```
 
 ## Install
 
 ```
-claude plugin marketplace add K2YOUNG/herdr-fleet-plugin
-claude plugin install herdr-fleet@herdr-fleet
+claude plugin marketplace add K2YOUNG/k2young-skills
+claude plugin install herdr-fleet@k2young
 ```
 
 Restart Claude Code, then run `/herdr-fleet:herdr-fleet` (or just say "check my agents").

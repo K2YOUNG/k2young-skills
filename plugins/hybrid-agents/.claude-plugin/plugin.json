@@ -4,8 +4,8 @@
   "author": {
     "name": "K2YOUNG"
   },
-  "homepage": "https://github.com/K2YOUNG/hybrid-agents-plugin",
-  "repository": "https://github.com/K2YOUNG/hybrid-agents-plugin",
+  "homepage": "https://github.com/K2YOUNG/k2young-skills/tree/main/plugins/hybrid-agents",
+  "repository": "https://github.com/K2YOUNG/k2young-skills/tree/main/plugins/hybrid-agents",
   "license": "MIT",
-  "version": "1.1.0"
+  "version": "1.1.1"
 }

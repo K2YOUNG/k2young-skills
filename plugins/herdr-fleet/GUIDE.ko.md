@@ -21,8 +21,8 @@ Claude Code, Python 3, 그리고 `hc`나 `herdr` 중 하나 이상이 필요합�
 ## 2. 플러그인 설치
 
 ```sh
-claude plugin marketplace add K2YOUNG/herdr-fleet-plugin
-claude plugin install herdr-fleet@herdr-fleet
+claude plugin marketplace add K2YOUNG/k2young-skills
+claude plugin install herdr-fleet@k2young
 ```
 
 **(직접)** Claude Code를 다시 시작해야 스킬이 로드됩니다.

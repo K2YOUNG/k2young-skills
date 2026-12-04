@@ -10,14 +10,14 @@ New here? Read the step-by-step guide: [English](GUIDE.md) · [한국어](GUIDE.
 Or let your coding agent do it. Paste this into Claude Code:
 
 ```
-Follow https://github.com/K2YOUNG/hybrid-agents-plugin/blob/main/GUIDE.md to install and set up the hybrid-agents plugin for me. Run the commands yourself, and stop and tell me whenever I need to do something.
+Follow https://github.com/K2YOUNG/k2young-skills/blob/main/plugins/hybrid-agents/GUIDE.md to install and set up the hybrid-agents plugin for me. Run the commands yourself, and stop and tell me whenever I need to do something.
 ```
 
 ## Install
 
 ```
-/plugin marketplace add K2YOUNG/hybrid-agents-plugin
-/plugin install hybrid-agents@hybrid-agents
+/plugin marketplace add K2YOUNG/k2young-skills
+/plugin install hybrid-agents@k2young
 ```
 
 Then run `/hybrid-agents:hybrid-agent-orchestrator` (or just describe the task).

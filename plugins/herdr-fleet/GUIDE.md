@@ -27,8 +27,8 @@ You need Claude Code, Python 3, and at least one of `hc` or `herdr`.
 ## 2. Install the plugin
 
 ```sh
-claude plugin marketplace add K2YOUNG/herdr-fleet-plugin
-claude plugin install herdr-fleet@herdr-fleet
+claude plugin marketplace add K2YOUNG/k2young-skills
+claude plugin install herdr-fleet@k2young
 ```
 
 **(you)** Restart Claude Code so it loads the skill.

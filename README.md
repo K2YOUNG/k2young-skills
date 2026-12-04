@@ -25,16 +25,31 @@ Install all plugins from the K2YOUNG/k2young-skills Claude Code marketplace for 
 
 | Plugin | What it does | Skill |
 |---|---|---|
-| [paper-similarity-graph](https://github.com/K2YOUNG/paper-similarity-graph-plugin) | Connected-Papers-style map of papers similar to one seed paper; Haiku reads the full papers. | `/paper-similarity-graph:paper-similarity-graph` |
-| [hybrid-agents](https://github.com/K2YOUNG/hybrid-agents-plugin) | Routes work between Claude, Codex CLI, Antigravity (agy) and Herdr sessions by task type. | `/hybrid-agents:hybrid-agent-orchestrator` |
-| [herdr-fleet](https://github.com/K2YOUNG/herdr-fleet-plugin) | Watch, message, approve, nudge and restart coding agents across machines in Herdr. | `/herdr-fleet:herdr-fleet` |
-| [herdr-migrate](https://github.com/K2YOUNG/herdr-migrate-plugin) | Moves Claude Code, Codex and Antigravity into one Herdr app window. | `/herdr-migrate:herdr-migrate` |
-| [ledger-to-notion](https://github.com/K2YOUNG/ledger-to-notion-plugin) | Payment screenshots, receipts and card/bank exports into a Notion household ledger. | `/ledger-to-notion:ledger-to-notion` |
+| [paper-similarity-graph](https://github.com/K2YOUNG/k2young-skills/tree/main/plugins/paper-similarity-graph) | Connected-Papers-style map of papers similar to one seed paper; Haiku reads the full papers. | `/paper-similarity-graph:paper-similarity-graph` |
+| [hybrid-agents](https://github.com/K2YOUNG/k2young-skills/tree/main/plugins/hybrid-agents) | Routes work between Claude, Codex CLI, Antigravity (agy) and Herdr sessions by task type. | `/hybrid-agents:hybrid-agent-orchestrator` |
+| [herdr-fleet](https://github.com/K2YOUNG/k2young-skills/tree/main/plugins/herdr-fleet) | Watch, message, approve, nudge and restart coding agents across machines in Herdr. | `/herdr-fleet:herdr-fleet` |
+| [herdr-migrate](https://github.com/K2YOUNG/k2young-skills/tree/main/plugins/herdr-migrate) | Moves Claude Code, Codex and Antigravity into one Herdr app window. | `/herdr-migrate:herdr-migrate` |
+| [ledger-to-notion](https://github.com/K2YOUNG/k2young-skills/tree/main/plugins/ledger-to-notion) | Payment screenshots, receipts and card/bank exports into a Notion household ledger. | `/ledger-to-notion:ledger-to-notion` |
 
-Each plugin's own repo has its setup guide. You don't have to say the skill name: asking
+Each plugin's folder under `plugins/` has its setup guide. You don't have to say the skill name: asking
 in your own words ("make a connected papers graph for …") is enough.
 
 Only want one? Install it by name, e.g. `claude plugin install herdr-fleet@k2young`.
+
+## Moving from an old standalone install
+
+Every plugin now lives in this repo under `plugins/`. The old single-plugin repos
+(`K2YOUNG/<name>-plugin`) are no longer updated. If you installed a plugin from one of them,
+switch once, or you will end up with two copies of the same skills:
+
+```
+claude plugin uninstall herdr-fleet@herdr-fleet        # one line per plugin you had, e.g. ledger-to-notion@ledger-to-notion
+claude plugin marketplace remove herdr-fleet           # and its old marketplace
+claude plugin marketplace add K2YOUNG/k2young-skills
+claude plugin install all@k2young                      # or just the ones you want, e.g. herdr-fleet@k2young
+```
+
+Nothing is lost: none of these plugins keep settings tied to the old install.
 
 ## Stay up to date
 
@@ -54,28 +69,17 @@ Claude Code does not auto-update third-party marketplaces unless you turn it on.
   **Update marketplace** in `/plugin` > Marketplaces, which updates everything installed
   from it. Run `/reload-plugins` or restart Claude Code afterwards.
 
-## Already installed a plugin from its own repo?
-
-Each plugin repo also works as its own marketplace (for example `herdr-fleet@herdr-fleet`).
-If you installed one that way and now install `all@k2young`, you have the same skill
-twice. Remove the old copy:
-
-```
-claude plugin uninstall herdr-fleet@herdr-fleet
-claude plugin marketplace remove herdr-fleet
-```
-
 ## For maintainers
 
-- Plugins stay in their own repos. This marketplace points at each repo's default branch,
-  so there is nothing to copy here.
-- **Release a plugin:** push to its repo and bump `version` in its
-  `.claude-plugin/plugin.json`. Without a version bump, users do not receive the change.
-- **Add a plugin:** add an entry to `.claude-plugin/marketplace.json`, add its name to
-  `dependencies` in `plugins/all/.claude-plugin/plugin.json`, and bump the bundle's
-  `version`. Users get it on their next `claude plugin update all@k2young`.
+- Every plugin lives here under `plugins/<name>/`, and the marketplace points at those folders.
+  The old `K2YOUNG/<name>-plugin` repos are archived and no longer updated.
+- **Release a plugin:** change it under `plugins/<name>/` and bump `version` in its
+  `.claude-plugin/plugin.json` in the same commit. Without a version bump, users do not receive the change.
+- **Add a plugin:** put it in `plugins/<name>/`, add an entry with `"source": "./plugins/<name>"` to
+  `.claude-plugin/marketplace.json`, add its name to `dependencies` in
+  `plugins/all/.claude-plugin/plugin.json`, and bump the bundle's `version`. Users get it on their next
+  `claude plugin update all@k2young`.
 - Check with `claude plugin validate .` before pushing.
-
 ---
 
 ## 한국어
@@ -95,15 +99,28 @@ claude plugin install all@k2young
 
 | 플러그인 | 하는 일 |
 |---|---|
-| [paper-similarity-graph](https://github.com/K2YOUNG/paper-similarity-graph-plugin) | 논문 한 편과 비슷한 논문들을 Connected Papers처럼 지도로 그립니다. Haiku가 본문을 읽습니다. |
-| [hybrid-agents](https://github.com/K2YOUNG/hybrid-agents-plugin) | 작업 종류에 따라 Claude, Codex CLI, Antigravity(agy), Herdr 세션에 일을 나눠 줍니다. |
-| [herdr-fleet](https://github.com/K2YOUNG/herdr-fleet-plugin) | 여러 서버의 코딩 에이전트를 Herdr에서 감시하고, 메시지를 보내고, 권한 요청을 처리하고, 재시작합니다. |
-| [herdr-migrate](https://github.com/K2YOUNG/herdr-migrate-plugin) | Claude Code, Codex, Antigravity를 Herdr 앱 창 하나로 옮깁니다. |
-| [ledger-to-notion](https://github.com/K2YOUNG/ledger-to-notion-plugin) | 결제 스크린샷, 영수증, 카드·은행 내역을 Notion 가계부에 넣습니다. |
+| [paper-similarity-graph](https://github.com/K2YOUNG/k2young-skills/tree/main/plugins/paper-similarity-graph) | 논문 한 편과 비슷한 논문들을 Connected Papers처럼 지도로 그립니다. Haiku가 본문을 읽습니다. |
+| [hybrid-agents](https://github.com/K2YOUNG/k2young-skills/tree/main/plugins/hybrid-agents) | 작업 종류에 따라 Claude, Codex CLI, Antigravity(agy), Herdr 세션에 일을 나눠 줍니다. |
+| [herdr-fleet](https://github.com/K2YOUNG/k2young-skills/tree/main/plugins/herdr-fleet) | 여러 서버의 코딩 에이전트를 Herdr에서 감시하고, 메시지를 보내고, 권한 요청을 처리하고, 재시작합니다. |
+| [herdr-migrate](https://github.com/K2YOUNG/k2young-skills/tree/main/plugins/herdr-migrate) | Claude Code, Codex, Antigravity를 Herdr 앱 창 하나로 옮깁니다. |
+| [ledger-to-notion](https://github.com/K2YOUNG/k2young-skills/tree/main/plugins/ledger-to-notion) | 결제 스크린샷, 영수증, 카드·은행 내역을 Notion 가계부에 넣습니다. |
 
-자세한 설정은 각 플러그인 저장소의 안내(GUIDE.ko.md)를 보세요. 스킬 이름을 몰라도 "이 논문으로 connected papers 그래프 만들어 줘"처럼 평소 말투로 요청하면 됩니다.
+자세한 설정은 `plugins/` 아래 각 플러그인 폴더의 안내(GUIDE.ko.md)를 보세요. 스킬 이름을 몰라도 "이 논문으로 connected papers 그래프 만들어 줘"처럼 평소 말투로 요청하면 됩니다.
 
 하나만 필요하면 이름으로 설치합니다. 예: `claude plugin install herdr-fleet@k2young`
+
+### 예전 단독 설치에서 옮기기
+
+모든 플러그인이 이제 이 저장소의 `plugins/` 아래에 있습니다. 예전 개별 저장소(`K2YOUNG/<이름>-plugin`)는 더 이상 업데이트되지 않습니다. 거기서 설치했다면 한 번만 옮겨 주세요. 그대로 두고 새로 설치하면 같은 스킬이 두 벌 생깁니다.
+
+```
+claude plugin uninstall herdr-fleet@herdr-fleet        # 설치했던 플러그인마다 한 줄씩 (예: ledger-to-notion@ledger-to-notion)
+claude plugin marketplace remove herdr-fleet           # 예전 마켓플레이스도 삭제
+claude plugin marketplace add K2YOUNG/k2young-skills
+claude plugin install all@k2young                      # 필요한 것만: 예) herdr-fleet@k2young
+```
+
+설정은 없어지지 않습니다. 이 플러그인들은 예전 설치에 묶인 설정을 따로 저장하지 않습니다.
 
 ### 업데이트
 
@@ -118,15 +135,6 @@ Claude Code는 외부 마켓플레이스를 기본적으로 자동 업데이트�
   ```
 
   두 번째 명령은 번들을 업데이트하고, 번들에 새로 추가된 플러그인도 설치합니다. 개별 플러그인의 새 버전은 `claude plugin update <플러그인>@k2young`으로 받거나, `/plugin` → Marketplaces의 **Update marketplace**로 한꺼번에 받습니다. 끝나면 `/reload-plugins`를 실행하거나 Claude Code를 다시 시작하세요.
-
-### 개별 저장소에서 이미 설치했다면
-
-각 플러그인 저장소도 따로 마켓플레이스로 쓸 수 있습니다(예: `herdr-fleet@herdr-fleet`). 그렇게 설치한 상태에서 `all@k2young`을 설치하면 같은 스킬이 두 개가 됩니다. 예전 것을 지우세요.
-
-```
-claude plugin uninstall herdr-fleet@herdr-fleet
-claude plugin marketplace remove herdr-fleet
-```
 
 ## License
 

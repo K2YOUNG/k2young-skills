@@ -7,7 +7,7 @@ This plugin has one skill, `hybrid-agent-orchestrator`. When you call it in Clau
 Paste this into Claude Code (or another coding agent):
 
 ```
-Follow https://github.com/K2YOUNG/hybrid-agents-plugin/blob/main/GUIDE.md to install and set up the hybrid-agents plugin for me. Run the commands yourself, and stop and tell me whenever I need to do something.
+Follow https://github.com/K2YOUNG/k2young-skills/blob/main/plugins/hybrid-agents/GUIDE.md to install and set up the hybrid-agents plugin for me. Run the commands yourself, and stop and tell me whenever I need to do something.
 ```
 
 ## For AI agents helping a user
@@ -54,8 +54,8 @@ herdr is not required.
 Run these two lines in a terminal:
 
 ```
-claude plugin marketplace add K2YOUNG/hybrid-agents-plugin
-claude plugin install hybrid-agents@hybrid-agents
+claude plugin marketplace add K2YOUNG/k2young-skills
+claude plugin install hybrid-agents@k2young
 ```
 
 If Claude Code was already open, quit and start it again.
@@ -139,12 +139,12 @@ Deleting `~/.config/hybrid-agents/config.json` also makes it ask again on the ne
 ## Update and remove
 
 ```
-claude plugin marketplace update hybrid-agents
-claude plugin update hybrid-agents@hybrid-agents
+claude plugin marketplace update k2young
+claude plugin update hybrid-agents@k2young
 ```
 
 ```
-claude plugin uninstall hybrid-agents@hybrid-agents
+claude plugin uninstall hybrid-agents@k2young
 ```
 
 To remove your saved roles too, delete `~/.config/hybrid-agents/config.json`.

@@ -1,6 +1,6 @@
 {
   "name": "all",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Bundle: installs every K2YOUNG plugin (paper-similarity-graph, hybrid-agents, herdr-fleet, herdr-migrate, ledger-to-notion).",
   "author": {
     "name": "K2YOUNG"

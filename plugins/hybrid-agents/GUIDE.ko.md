@@ -7,7 +7,7 @@
 Claude Code(또는 다른 코딩 에이전트)에 아래 문장을 붙여 넣습니다.
 
 ```
-https://github.com/K2YOUNG/hybrid-agents-plugin/blob/main/GUIDE.ko.md 를 따라 hybrid-agents 플러그인을 설치하고 설정해줘. 명령은 직접 실행하고 내가 해야 할 일이 생기면 멈추고 알려줘.
+https://github.com/K2YOUNG/k2young-skills/blob/main/plugins/hybrid-agents/GUIDE.ko.md 를 따라 hybrid-agents 플러그인을 설치하고 설정해줘. 명령은 직접 실행하고 내가 해야 할 일이 생기면 멈추고 알려줘.
 ```
 
 ## AI 에이전트가 읽을 부분
@@ -54,8 +54,8 @@ herdr는 없어도 됩니다.
 터미널에서 아래 두 줄을 실행합니다.
 
 ```
-claude plugin marketplace add K2YOUNG/hybrid-agents-plugin
-claude plugin install hybrid-agents@hybrid-agents
+claude plugin marketplace add K2YOUNG/k2young-skills
+claude plugin install hybrid-agents@k2young
 ```
 
 Claude Code가 켜져 있었다면 껐다가 다시 켭니다.
@@ -139,12 +139,12 @@ Claude Code에서 말로 요청하면 됩니다.
 ## 업데이트와 삭제
 
 ```
-claude plugin marketplace update hybrid-agents
-claude plugin update hybrid-agents@hybrid-agents
+claude plugin marketplace update k2young
+claude plugin update hybrid-agents@k2young
 ```
 
 ```
-claude plugin uninstall hybrid-agents@hybrid-agents
+claude plugin uninstall hybrid-agents@k2young
 ```
 
 저장한 역할 설정까지 지우려면 `~/.config/hybrid-agents/config.json`도 삭제합니다.

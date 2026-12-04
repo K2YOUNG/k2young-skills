@@ -11,14 +11,14 @@ New here? Read the step-by-step guide: [English](GUIDE.md) · [한국어](GUIDE.
 Or let your coding agent do it. Paste this into Claude Code:
 
 ```
-Follow https://github.com/K2YOUNG/ledger-to-notion-plugin/blob/main/GUIDE.md to install and set up the ledger-to-notion plugin for me. Run the commands yourself, and stop and tell me whenever I need to do something.
+Follow https://github.com/K2YOUNG/k2young-skills/blob/main/plugins/ledger-to-notion/GUIDE.md to install and set up the ledger-to-notion plugin for me. Run the commands yourself, and stop and tell me whenever I need to do something.
 ```
 
 ## Install
 
 ```
-claude plugin marketplace add K2YOUNG/ledger-to-notion-plugin
-claude plugin install ledger-to-notion@ledger-to-notion
+claude plugin marketplace add K2YOUNG/k2young-skills
+claude plugin install ledger-to-notion@k2young
 ```
 
 Restart Claude Code, then send a receipt with `/ledger-to-notion:ledger-to-notion` (or just "이 영수증 가계부에 넣어줘").

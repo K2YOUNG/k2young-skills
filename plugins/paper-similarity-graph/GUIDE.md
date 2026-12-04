@@ -22,8 +22,8 @@ pdftotext -v          # optional: reads papers that exist only as PDFs
 ## 2. Install the plugin
 
 ```sh
-claude plugin marketplace add K2YOUNG/paper-similarity-graph-plugin
-claude plugin install paper-similarity-graph@paper-similarity-graph
+claude plugin marketplace add K2YOUNG/k2young-skills
+claude plugin install paper-similarity-graph@k2young
 ```
 
 **(you)** Restart Claude Code so it loads the skill.

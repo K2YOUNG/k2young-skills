@@ -21,14 +21,14 @@ New here? Read the step-by-step guide: [English](GUIDE.md) · [한국어](GUIDE.
 Or let your coding agent do it. Paste this into Claude Code:
 
 ```
-Follow https://github.com/K2YOUNG/paper-similarity-graph-plugin/blob/main/GUIDE.md to install and set up the paper-similarity-graph plugin for me. Run the commands yourself, and stop and tell me whenever I need to do something.
+Follow https://github.com/K2YOUNG/k2young-skills/blob/main/plugins/paper-similarity-graph/GUIDE.md to install and set up the paper-similarity-graph plugin for me. Run the commands yourself, and stop and tell me whenever I need to do something.
 ```
 
 ## Install
 
 ```
-claude plugin marketplace add K2YOUNG/paper-similarity-graph-plugin
-claude plugin install paper-similarity-graph@paper-similarity-graph
+claude plugin marketplace add K2YOUNG/k2young-skills
+claude plugin install paper-similarity-graph@k2young
 ```
 
 Restart Claude Code, then say something like *"make a connected papers graph for

@@ -19,7 +19,7 @@ Claude 탭이 지휘를 맡고, `/hybrid-agent-orchestrator`가 Codex·Agy 탭�
 
 ```powershell
 claude plugin marketplace add <받은 폴더 경로 또는 GitHub 주소>
-claude plugin install herdr-migrate@herdr-migrate
+claude plugin install herdr-migrate@k2young
 ```
 
 ## 실행

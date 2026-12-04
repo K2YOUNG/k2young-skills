@@ -9,7 +9,7 @@
 Claude Code에 아래 문장을 붙여 넣습니다.
 
 ```
-https://github.com/K2YOUNG/ledger-to-notion-plugin/blob/main/GUIDE.ko.md 를 따라 ledger-to-notion 플러그인을 설치하고 설정해줘. 명령은 직접 실행하고 내가 해야 할 일이 생기면 멈추고 알려줘.
+https://github.com/K2YOUNG/k2young-skills/blob/main/plugins/ledger-to-notion/GUIDE.ko.md 를 따라 ledger-to-notion 플러그인을 설치하고 설정해줘. 명령은 직접 실행하고 내가 해야 할 일이 생기면 멈추고 알려줘.
 ```
 
 ## AI 에이전트가 읽을 부분
@@ -44,8 +44,8 @@ https://github.com/K2YOUNG/ledger-to-notion-plugin/blob/main/GUIDE.ko.md 를 따
 터미널에서 아래 두 줄을 실행합니다.
 
 ```
-claude plugin marketplace add K2YOUNG/ledger-to-notion-plugin
-claude plugin install ledger-to-notion@ledger-to-notion
+claude plugin marketplace add K2YOUNG/k2young-skills
+claude plugin install ledger-to-notion@k2young
 ```
 
 ## 2단계. 설치 확인
@@ -129,12 +129,12 @@ Claude Code에 결제 스크린샷이나 영수증을 하나 보내며 이렇게
 ## 업데이트와 삭제
 
 ```
-claude plugin marketplace update ledger-to-notion
-claude plugin update ledger-to-notion@ledger-to-notion
+claude plugin marketplace update k2young
+claude plugin update ledger-to-notion@k2young
 ```
 
 ```
-claude plugin uninstall ledger-to-notion@ledger-to-notion
+claude plugin uninstall ledger-to-notion@k2young
 ```
 
 저장된 개인 설정까지 지우려면 `~/.claude/ledger-to-notion-personal/` 폴더를 삭제합니다. 만든 알림 루틴은 claude.ai/code/routines에서 따로 지웁니다.
