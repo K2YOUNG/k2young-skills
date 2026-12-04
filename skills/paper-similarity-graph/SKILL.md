@@ -17,7 +17,9 @@ Steps 1 and 3 are deterministic. Step 2 is the only place where your judgment go
 ## Arguments
 
 - The first arXiv link or id, DOI, OpenAlex id (`W…`), Semantic Scholar link, or quoted title is the seed.
-- `size N` / `--size N`: papers kept in the graph (default 40; Connected Papers shows about 40).
+- **Default graph = every paper that passes.** The model reads the top `--read` candidates (default 100) and scores each against the seed; every one scoring at least `--min-text` (default 0.4, the rubric's "same research area: shares a key component, dataset, benchmark or setting") goes in, with no size limit. The graph size therefore follows the field: a narrow topic gives a small map, a busy one a large map. With `--no-read` (or no `claude` CLI) the graph falls back to the top 40 by citation similarity.
+- `size N` / `--size N`: a cap, only when the user asks for one ("keep it to 30"). `--min-text 0.7` keeps only "same problem" papers; `--min-text 0 --size N` restores a plain top-N.
+- "As many as possible" / "include very recent papers": raise `--read` (e.g. 300) so more candidates get a chance to pass, and use `--s2 merge` for recent seeds. Graph-pair scoring grows with the square of the graph size: about 100 papers cost $1–2 of Haiku and 10–15 minutes on a first run.
 - `focus: …` / `--focus "…"`: the angle the user cares about, as **positive terms only**. It is matched as words against each candidate's title and abstract and reweights the ranking strongly. Negative wording backfires: "not general VLA models" would *favor* titles containing "general".
 - `exclude: …` / `--exclude "a, b"`: comma-separated phrases. Candidates whose **title** contains one are removed before the size cut, so the map still reaches N. Turn every "not X" or "leave out X" in the request into exclude phrases, including the common title words for X. For "not general VLA models", for example, use `--exclude "vision-language-action, VLA, robotics transformer"`.
 
@@ -37,7 +39,7 @@ If no paper was given, ask for one. Otherwise run without further questions.
 ## 1. Build
 
 ```bash
-python3 SG build <seed> [--size 40] [--focus "..."] [--exclude "..."] --out <DIR>
+python3 SG build <seed> [--min-text 0.4] [--size N] [--focus "..."] [--exclude "..."] --out <DIR>
 ```
 
 Pick `DIR` as `./simgraph-<short-name>` in the current project, or the session scratchpad when there is no project. A first run takes about 4–7 minutes with reading (30–90 s with `--no-read`). Run it in the background and wait for the completion notice; it prints progress lines to stderr. Network calls time out after 60 s and are retried, so the build won't hang silently. Reruns hit the 7-day cache in `~/.cache/simgraph` and take seconds. The command prints the path to `DIR/nodes.tsv` and logs request counts and notes on stderr. Keep those notes for the final report.
@@ -49,7 +51,7 @@ What it does, so you can explain results:
 - **Extra candidates**: OpenAlex semantic search on the seed's title and abstract (50), OpenAlex `related_works`, and Semantic Scholar recommendations (100, when S2 answers). These catch close papers with few citation links yet, such as very recent ones.
 - **Reference backfill**: candidates with no reference list in OpenAlex (common for preprints) get one from Semantic Scholar, the arXiv HTML bibliography, or Crossref, so coupling can see them.
 - **Reading**: the top `--read` candidates (default 100; about a third of the slots go to the extra candidates) are fetched as full text: arXiv HTML, else an arXiv, Semantic Scholar or OpenAlex open-access PDF through `pdftotext`, else CORE (with `CORE_API_KEY`; repository full text, at most 60 lookups per build because CORE allows about 150 requests per window), else the abstract (OpenAlex, else Semantic Scholar's abstract or TLDR), else the title alone, labelled "title only". Haiku writes a paper card for each (problem, approach, setting, evaluation, kind, key terms). It then scores every candidate against the seed card, and every pair of graph papers, 0–100 with a one-line reason. The final score is `(1 − w) × citation similarity (normalized) + w × text similarity` with `w = --text-weight` (default 0.5). Edges use the same blend. Unread candidates rank below every read one.
-- **Graph**: the top N by similarity to the seed. Each node keeps its 4 strongest edges, then Louvain finds communities and Fruchterman-Reingold computes the layout.
+- **Graph**: every read candidate scoring at least `--min-text` against the seed (or the top N with `--size`), ordered by the blend. Each node keeps its 4 strongest edges, then Louvain finds communities and Fruchterman-Reingold computes the layout.
 - **Prior works**: papers cited by many graph papers but not in the graph (foundations). **Derivative works**: corpus papers that cite many graph papers (surveys, follow-ups).
 
 `--citers N` samples about N citing works per query (most-cited half plus most-recent half, plus the mid slice). On OpenVLA (5,406 citers), `--citers 1000` sampled 1,198 citers yet changed only 3 of 40 papers, so the default is usually enough. The default of 400 needs one page per sort order. Values above 400 page deeper and may need `OPENALEX_API_KEY`; without one the build keeps whatever it got and notes it.

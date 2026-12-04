@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Similarity graph around one seed paper (co-citation + bibliographic coupling).
 
-  build  SEED [--size 40] [--citers 400] [--out DIR] [--focus TEXT]
+  build  SEED [--size 0] [--min-text 0.4] [--citers 400] [--out DIR] [--focus TEXT]
   render DIR [--out DIR/similarity-map.html]
 
 Data: OpenAlex (backbone; OPENALEX_API_KEY recommended), Semantic Scholar
@@ -1113,18 +1113,32 @@ def cmd_build(a):
         sim0 = {k: cs[k] for k in by_cit}
         ranked = list(by_cit)
 
-    # collapse duplicate records (same title, or one title extends the other), then cut to size
-    seen, kept = [norm_title(seed["display_name"])], []
+    # collapse duplicate records (same title, or one title extends the other), then cut to size.
+    # With --min-text, every paper the model read and scored at or above it is kept (the
+    # "passes" test); --size then only caps the count, and --size 0 means no cap.
+    gate = a.min_text > 0 and reading
+    if a.min_text > 0 and not reading and a.size <= 0:
+        NOTES.append("--min-text needs model reading; fell back to the top %d by citation similarity." % (a.size or 40))
+    cap = a.size if a.size > 0 else (10 ** 9 if gate else 40)
+    seen, kept, failed = [norm_title(seed["display_name"])], [], 0
     for k in ranked:
+        if gate and (k not in ts or ts[k][0] < a.min_text):
+            failed += k in ts
+            continue
         t = norm_title(L[k].get("display_name"))
         if t and any(same(t, u) for u in seen):
             continue
         seen.append(t)
         kept.append(k)
-        if len(kept) >= a.size:
+        if len(kept) >= cap:
             break
     nodes = [sid] + kept
-    log("  kept %d papers by similarity to the seed" % len(kept))
+    if gate:
+        log("  kept %d papers whose model score is >= %.2f (%d read papers scored lower)" % (len(kept), a.min_text, failed))
+        NOTES.append("Graph = every read paper with text similarity >= %.2f%s: %d passed, %d scored lower." % (
+            a.min_text, "" if a.size <= 0 else " (capped at %d)" % a.size, len(kept), failed))
+    else:
+        log("  kept %d papers by similarity to the seed" % len(kept))
 
     # ---- edges: pairwise similarity, sparsified to top-k per node
     C = {}
@@ -1457,7 +1471,11 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build")
     b.add_argument("seed", nargs="+")
-    b.add_argument("--size", type=int, default=40, help="papers kept in the graph")
+    b.add_argument("--size", type=int, default=0,
+                   help="cap on papers kept (default 0 = no cap: every paper passing --min-text; 40 without reading)")
+    b.add_argument("--min-text", type=float, default=0.4,
+                   help="keep every read paper whose model text score vs the seed is at least this (0-1; default "
+                        "0.4 = 'same research area'; 0.7 = 'same problem'; 0 = no gate, plain top --size)")
     b.add_argument("--citers", type=int, default=400, help="citing works sampled per query")
     b.add_argument("--pool", type=int, default=200, help="candidates scored exactly")
     b.add_argument("--k", type=int, default=4, help="edges kept per node")

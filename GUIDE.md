@@ -70,7 +70,8 @@ What happens:
 
 1. **Build** (4–7 minutes the first time). The script finds the seed paper, collects
    papers that cite it and papers it cites, scores citation similarity, then has Haiku
-   read about 100 candidates and score how close each is to the seed.
+   read about 100 candidates and score how close each is to the seed. Every candidate
+   scoring at least 0.4 (same research area) goes into the map; there is no fixed size.
 2. **Clusters.** Claude reads one summary table and names the groups, writes a two-line
    story and picks a reading order.
 3. **Render.** The script writes `similarity-map.html`. If your Claude client can publish
@@ -85,9 +86,11 @@ Say these in your request, or pass them as flags:
 
 | Ask for | Flag | Effect |
 |---|---|---|
-| "keep it to 30 papers" | `--size 30` | Papers in the graph (default 40). |
+| "keep it to 30 papers" | `--size 30` | Caps the graph. By default there is no cap: every paper the model read and scored at least 0.4 against the seed (same research area) is kept, so the map is as big as the field. |
 | "focus on code generation" | `--focus "code generation"` | Re-ranks toward these words. Use positive terms only. |
 | "not general VLA models" | `--exclude "VLA, vision-language-action"` | Drops candidates whose title contains a phrase; the map still reaches its size. |
+| "as many as possible" | `--read 300` | Lets the model read more candidates, so more can pass. Costs more (a few dollars, 15–25 min). |
+| "only the closest papers" | `--min-text 0.7` | Keeps only papers on the same problem. |
 | "quick, no model" | `--no-read` | Citation similarity only, 30–90 seconds, no model cost. |
 | more text weight | `--text-weight 0.7` | Share of the model's score in the blend (default 0.5). |
 | a very new paper | `--s2 merge` | Uses Semantic Scholar everywhere, not just where OpenAlex is thin. |
