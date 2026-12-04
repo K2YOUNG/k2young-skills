@@ -1,6 +1,6 @@
 {
   "name": "herdr-fleet",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Watch and steer many coding agents (Claude Code, Codex, Copilot CLI, Antigravity) across machines in Herdr: list them, read their screens, message them, judge permission prompts against your own policy (dry-run first, plain Yes only, never auto-deny), nudge stalled agents, watch for BLOCKED/STALLED/EXITED events, and restart agents while resuming the same conversation. Works with the Herdr desktop app (hc) and with the terminal herdr over ssh.",
   "author": {
     "name": "K2YOUNG"
