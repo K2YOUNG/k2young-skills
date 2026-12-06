@@ -28,6 +28,7 @@ Install the k2young plugin from the K2YOUNG/k2young-skills Claude Code marketpla
 | `/k2young:hybrid-agent-orchestrator` | Routes work between Claude, Codex CLI, Antigravity (agy) and Herdr sessions by task type. | [docs/hybrid-agents](docs/hybrid-agents) |
 | `/k2young:herdr-fleet` | Watch, message, approve, nudge and restart coding agents across machines in Herdr. | [docs/herdr-fleet](docs/herdr-fleet) |
 | `/k2young:herdr-migrate` | Moves Claude Code, Codex and Antigravity into one Herdr app window. | [docs/herdr-migrate](docs/herdr-migrate) |
+| `/k2young:herdr-team` | A permanent team in Herdr: one Claude head you talk to, Claude/agy/Copilot/Codex workers it starts and directs, and messaging between all of them (Windows, macOS, Linux). | [docs/herdr-team](docs/herdr-team) |
 | `/k2young:ledger-to-notion` | Payment screenshots, receipts and card/bank exports into a Notion household ledger. | [docs/ledger-to-notion](docs/ledger-to-notion) |
 
 You don't have to type the skill name: asking in your own words ("make a connected papers graph
@@ -117,6 +118,7 @@ claude plugin install k2young@k2young
 | `/k2young:hybrid-agent-orchestrator` | 작업 종류에 따라 Claude, Codex CLI, Antigravity(agy), Herdr 세션에 일을 나눠 줍니다. | [docs/hybrid-agents](docs/hybrid-agents) |
 | `/k2young:herdr-fleet` | 여러 서버의 코딩 에이전트를 Herdr에서 감시하고, 메시지를 보내고, 권한 요청을 처리하고, 재시작합니다. | [docs/herdr-fleet](docs/herdr-fleet) |
 | `/k2young:herdr-migrate` | Claude Code, Codex, Antigravity를 Herdr 앱 창 하나로 옮깁니다. | [docs/herdr-migrate](docs/herdr-migrate) |
+| `/k2young:herdr-team` | Herdr 안에 상설 에이전트 팀을 만듭니다. 대화 상대는 Claude 헤드 하나, 헤드가 Claude/agy/Copilot/Codex 워커를 띄우고 일을 나누며, 모든 에이전트가 서로 메시지를 주고받습니다(Windows, macOS, Linux). | [docs/herdr-team](docs/herdr-team) |
 | `/k2young:ledger-to-notion` | 결제 스크린샷, 영수증, 카드·은행 내역을 Notion 가계부에 넣습니다. | [docs/ledger-to-notion](docs/ledger-to-notion) |
 
 자세한 설정은 `docs/` 아래 각 폴더의 안내(GUIDE.ko.md)를 보세요. 스킬 이름을 몰라도 "이 논문으로 connected papers 그래프 만들어 줘"처럼 평소 말투로 요청하면 됩니다. 스킬은 쓰기 전까지 부담이 없어서 하나씩 설치하는 방식은 없습니다. 모두 지우려면 `claude plugin uninstall k2young@k2young`.

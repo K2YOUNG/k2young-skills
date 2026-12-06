@@ -8,7 +8,7 @@
     {
       "name": "k2young",
       "source": "./plugins/k2young",
-      "description": "All K2YOUNG skills in one plugin: /k2young:paper-similarity-graph, /k2young:hybrid-agent-orchestrator, /k2young:herdr-fleet, /k2young:herdr-migrate, /k2young:ledger-to-notion.",
+      "description": "All K2YOUNG skills in one plugin: /k2young:paper-similarity-graph, /k2young:hybrid-agent-orchestrator, /k2young:herdr-fleet, /k2young:herdr-migrate, /k2young:herdr-team, /k2young:ledger-to-notion.",
       "category": "bundle"
     },
     {

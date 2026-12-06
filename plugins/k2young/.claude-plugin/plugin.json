@@ -1,7 +1,7 @@
 {
   "name": "k2young",
-  "version": "2.0.1",
-  "description": "K2YOUNG's Claude Code skills in one plugin, each called as /k2young:<skill>: paper-similarity-graph (Connected-Papers-style map around a seed paper), hybrid-agent-orchestrator (route work between Claude, Codex, agy and Herdr), herdr-fleet (watch and restart agents across machines in Herdr), herdr-migrate (move Claude/Codex/agy into one Herdr app window) and ledger-to-notion (receipts and payment notices into a Notion household ledger).",
+  "version": "2.1.0",
+  "description": "K2YOUNG's Claude Code skills in one plugin, each called as /k2young:<skill>: paper-similarity-graph (Connected-Papers-style map around a seed paper), hybrid-agent-orchestrator (route work between Claude, Codex, agy and Herdr), herdr-fleet (watch and restart agents across machines in Herdr), herdr-migrate (move Claude/Codex/agy into one Herdr app window), herdr-team (a permanent head-and-workers agent team in Herdr, with messaging between Claude, agy, Copilot and Codex) and ledger-to-notion (receipts and payment notices into a Notion household ledger).",
   "author": {
     "name": "K2YOUNG"
   },
@@ -19,6 +19,8 @@
     "codex",
     "antigravity",
     "notion",
-    "ledger"
+    "ledger",
+    "team",
+    "multi-agent"
   ]
 }

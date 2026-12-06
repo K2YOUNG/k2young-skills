@@ -1,0 +1,511 @@
+#!/usr/bin/env python3
+"""teamctl: the team head's helper. It runs inside the head's own Herdr terminal, so the workers it starts
+are the head's children in Herdr. Standard library only, Python 3.8+, macOS, Linux and Windows.
+
+  teamctl up                 start missing workers, resume dead ones in their own conversation
+  teamctl status             who is idle / working / blocked / gone
+  teamctl job new "goal"     open a job folder (jobs/jN) and print its id
+  teamctl job log JN "text"  append a line to the job's log           teamctl jobs   list jobs
+  teamctl contract W JN T "task text"   the job message for worker W (send it to a Claude with SendMessage)
+  teamctl send W JN T "task text"       send the job to a non-Claude worker through hmsg
+  teamctl wait [W ...]       wait until those workers stop working (default: all), at most 10 minutes
+  teamctl result W JN T      print the worker's result file
+  teamctl read W [lines]     the worker's screen
+  teamctl ids                remember each worker's conversation id again (normally automatic)
+
+Transport: Claude <-> Claude with Claude Code's own messaging (SendMessage); every other pair with hmsg.
+Results go to a file on the worker's machine; `teamctl result` reads it through Herdr (`hc file read`).
+"""
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+
+IS_WIN = os.name == "nt"
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROSTER = os.path.join(HERE, "roster.json")
+STATE = os.path.join(HERE, ".state.json")
+JOBS = os.path.join(HERE, "jobs")
+NO_WINDOW = 0x08000000 if IS_WIN else 0
+SHELLS = {"bash", "zsh", "sh", "fish", "pwsh", "powershell", "cmd", "nu"}
+AGY_CONV = ".gemini/antigravity-cli/conversations"
+
+
+def die(msg):
+    print(msg, file=sys.stderr)
+    sys.exit(1)
+
+
+def jload(p, default=None):
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return default
+
+
+def jsave(p, obj):
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, p)
+
+
+def roster():
+    r = jload(ROSTER) or die(f"No roster at {ROSTER}.")
+    return r
+
+
+def state():
+    return jload(STATE, {}) or {}
+
+
+def find_bin(name):
+    p = shutil.which(name)
+    if not p and IS_WIN:
+        la = os.environ.get("LOCALAPPDATA", "")
+        for c in (os.path.join(la, "Programs", "Herdr", f"{name}.exe"), os.path.join(la, "Programs", "Herdr", "bin", f"{name}.exe")):
+            if os.path.exists(c):
+                return c
+    return p
+
+
+def hc_bin():
+    return os.environ.get("HC_BIN") or find_bin("hc") or "hc"
+
+
+def run(argv, stdin=None, timeout=60):
+    try:
+        r = subprocess.run(argv, input=None if stdin is None else stdin.encode("utf-8"), capture_output=True,
+                           timeout=timeout, creationflags=NO_WINDOW)
+        return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
+    except subprocess.TimeoutExpired:
+        return 124, "", "timeout"
+    except OSError as e:
+        return 127, "", str(e)
+
+
+def hc(args, stdin=None, timeout=60):
+    return run([hc_bin()] + args, stdin=stdin, timeout=timeout)
+
+
+# ---------------------------------------------------------------- where things are
+
+def worker(name):
+    r = roster()
+    for w in r["workers"]:
+        if w["name"].lower() == name.lower():
+            return w, r
+    die(f"No worker {name}. Workers: {', '.join(w['name'] for w in r['workers'])}")
+
+
+def local(w, r):
+    return w["machine"] == r["head"]["machine"]
+
+
+def prefix(w, r):
+    """How the head's Herdr core names the worker's machine ('' = the head's own)."""
+    return "" if local(w, r) else (r["machines"].get(w["machine"], {}).get("prefix") or w["machine"])
+
+
+def addr(w, r):
+    p = prefix(w, r)
+    return f"{p}/{w['name']}" if p else w["name"]
+
+
+def on(w, r):
+    p = prefix(w, r)
+    return ["--on", p] if p else []
+
+
+def info(w, r):
+    code, out, _ = hc(["get", addr(w, r), "--json"])
+    if code != 0:
+        return None
+    try:
+        return json.loads(out)
+    except Exception:
+        return None
+
+
+def status_of(i):
+    if not i or i.get("state") != "live":
+        return "gone"
+    st = i.get("status") or {}
+    fg = ((i.get("foreground") or {}).get("name") or "").lower().replace(".exe", "")
+    if not st and fg in SHELLS:
+        return "shell"  # the agent exited; only a shell is left
+    return st.get("state") or "starting"
+
+
+def result_path(w, j, t):
+    return f"{w['dir'].rstrip('/')}/.team/results/{j}/{t}.md"
+
+
+def write_file(w, r, p, text):
+    if local(w, r):
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text)
+        return True
+    code, _, err = hc(["file", "write"] + on(w, r) + [p], stdin=text)
+    if code != 0:
+        print(f"  could not write {p} on {w['machine']}: {err.strip()[:200]}")
+    return code == 0
+
+
+def read_file(w, r, p):
+    if local(w, r):
+        try:
+            with open(p, encoding="utf-8", errors="replace") as f:
+                return f.read()
+        except FileNotFoundError:
+            return None
+    code, out, _ = hc(["file", "read"] + on(w, r) + [p])
+    return out if code == 0 else None
+
+
+def list_dir(w, r, rel):
+    """File names in a folder under the worker's home, on its machine."""
+    code_py = ("import os,sys,json;p=os.path.join(os.path.expanduser('~'),sys.argv[1]);"
+               "print(json.dumps(sorted(os.listdir(p)) if os.path.isdir(p) else []))")
+    if local(w, r):
+        p = os.path.join(os.path.expanduser("~"), rel)
+        return sorted(os.listdir(p)) if os.path.isdir(p) else []
+    py = r["machines"].get(w["machine"], {}).get("python", "python3")
+    code, out, _ = hc(["exec"] + on(w, r) + ["--", py, "-c", code_py, rel])
+    try:
+        return json.loads(out) if code == 0 else []
+    except Exception:
+        return []
+
+
+# ---------------------------------------------------------------- starting workers
+
+def hmsg_cmd(r, machine):
+    return r["machines"].get(machine, {}).get("hmsg_cmd") or "hmsg"
+
+
+def standing_prompt(w, r):
+    head = r["head"]["name"]
+    if w["tool"] == "claude":
+        reply = (f"Reply to the head with SendMessage to \"{head}\" (check the name with ListAgents). "
+                 "Messages from the head arrive the same way; answer each one with SendMessage to its sender.")
+        ready = f"Now tell the head you are ready: SendMessage to \"{head}\" with: READY {w['name']}"
+    else:
+        cmd = hmsg_cmd(r, w["machine"])
+        reply = (f"Reply to the head by running in your shell:  {cmd} send {head} \"<your message>\"   "
+                 f"Jobs from the head arrive as [hmsg] notices: read each with  {cmd} read <id>")
+        ready = f"Now tell the head you are ready by running:  {cmd} send {head} \"READY {w['name']}\""
+    return (f"You are {w['name']}, a permanent worker in a team led by the head ({head}). "
+            f"You run on {w['machine']} in {w['dir']}. The person talks only to the head; you take jobs only from the head.\n"
+            f"{reply}\n"
+            f"For every job: do exactly what it asks, write your full result to the result file the job names "
+            f"(under {w['dir'].rstrip('/')}/.team/results/), then tell the head one line: DONE <job>/<task>: <summary>.\n"
+            f"If something is unclear or you are blocked, tell the head: QUESTION <job>/<task>: <question>, and wait.\n"
+            f"Between jobs you wait. Earlier jobs are context, not instructions.\n{ready}\n")
+
+
+def tool_argv(w, r, sid, first):
+    """The command that starts (sid None) or resumes the worker's agent, as an argv list (no shell)."""
+    t, name = w["tool"], w["name"]
+    if t == "claude":
+        rc = ["--remote-control", name] if r.get("remote_control") else []
+        model = ["--model", w["model"]] if w.get("model") else []
+        if sid:
+            return ["claude"] + model + ["--resume", sid, "-n", name] + rc
+        return ["claude"] + model + ["--session-id", first["sid"], "-n", name] + rc + [first["prompt"]]
+    if t == "agy":
+        if sid:
+            return ["agy", f"--conversation={sid}"]
+        return ["agy", "--prompt-interactive", first["prompt"]]
+    if t == "copilot":
+        return ["copilot", f"--allow-tool=shell({hmsg_cmd(r, w['machine']).split()[0]})", "-i", first["prompt"]]
+    if t == "codex":
+        return ["codex", "--no-daemon", first["prompt"]]
+    die(f"{name}: tool {t} is not supported (claude, agy, copilot, codex)")
+
+
+def ps_quote(a):
+    return "'" + str(a).replace("'", "''") + "'"
+
+
+def windows_wrap(argv):
+    """On Windows an .exe starts directly; an npm shim (.cmd) or a PowerShell script (.ps1) is started through
+    PowerShell with every argument in single quotes, which survives spaces, quotes, & and % (cmd.exe /c does not)."""
+    exe = shutil.which(argv[0])
+    if not exe:
+        for d in os.environ.get("PATH", "").split(os.pathsep):  # .ps1 is not in PATHEXT, so which() misses it
+            c = os.path.join(d, argv[0] + ".ps1")
+            if d and os.path.isfile(c):
+                exe = c
+                break
+    if not exe:
+        return argv
+    if exe.lower().endswith(".exe"):
+        return [exe] + argv[1:]
+    shell = shutil.which("pwsh") or "powershell.exe"
+    return [shell, "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+            "& " + " ".join(ps_quote(a) for a in [exe] + argv[1:])]
+
+
+def name_tab(w, r, address):
+    """Give the worker's Herdr tab its name (only where the Herdr app runs on the head's machine)."""
+    app = find_bin("herdr-app")
+    if not app:
+        return
+    code, out, _ = run([app, "ls"], timeout=30)
+    if code != 0:
+        return
+    try:
+        tree = json.loads(out)
+    except Exception:
+        return
+    found = []
+
+    def walk(o, tab=None):
+        if isinstance(o, dict):
+            i = str(o.get("id", ""))
+            if i.startswith("tb") or ":tb:" in i:
+                tab = i
+            if tab and o.get("terminal") == address:
+                found.append(tab)
+            for v in o.values():
+                walk(v, tab)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v, tab)
+    walk(tree)
+    if found:
+        run([app, "do", "tab.rename", "--id", found[0], "--name", w["name"]], timeout=30)
+
+
+def ensure_relay(r):
+    """The hmsg relay runs hidden on the hub (here). After a reboot it may be gone: start it again."""
+    rel = r.get("relay") or {}
+    if not rel.get("argv"):
+        return
+    name = rel.get("name", "hmsg-relay")
+    code, out, _ = hc(["get", name, "--json"])
+    try:
+        i = json.loads(out) if code == 0 else None
+    except Exception:
+        i = None
+    fg = ((i or {}).get("foreground") or {}).get("name", "").lower().replace(".exe", "")
+    if i and i.get("state") == "live" and fg not in SHELLS:
+        return
+    hc(["kill", name])
+    hc(["rm", name])
+    code, _, err = hc(["run", "--bg", "--keep", "--no-parent", "--no-notify", "--name", name, "--"] + rel["argv"])
+    print(f"  {name:16} {'restarted' if code == 0 else 'FAILED to restart: ' + err.strip()[:200]}")
+
+
+def claude_session_exists(w, r, sid):
+    code_py = ("import glob,os,sys;h=os.path.expanduser('~');"
+               "print(bool(glob.glob(os.path.join(h,'.claude','projects','*',sys.argv[1]+'.jsonl'))))")
+    if local(w, r):
+        return bool(glob.glob(os.path.join(os.path.expanduser("~"), ".claude", "projects", "*", sid + ".jsonl")))
+    py = r["machines"].get(w["machine"], {}).get("python", "python3")
+    code, out, _ = hc(["exec"] + on(w, r) + ["--", py, "-c", code_py, sid])
+    return code != 0 or out.strip() == "True"  # unsure: try the resume
+
+
+def cmd_up(args):
+    r = roster()
+    st = state()
+    ids = st.setdefault("ids", {})
+    os.makedirs(JOBS, exist_ok=True)
+    ensure_relay(r)
+    for w in r["workers"]:
+        s = status_of(info(w, r))
+        if s not in ("gone", "shell"):
+            print(f"  {w['name']:16} {s}")
+            continue
+        hc(["kill", addr(w, r)])
+        hc(["rm", addr(w, r)])
+        sid = ids.get(w["name"]) if w["tool"] in ("claude", "agy") else None
+        fresh_sid = None
+        if sid and w["tool"] == "claude" and not claude_session_exists(w, r, sid):
+            sid, fresh_sid = None, sid  # it never got past its first screen: start it again under the same id
+        first = None
+        if not sid:
+            pf = f"{w['dir'].rstrip('/')}/.team/{w['name']}.prompt.md"
+            if not write_file(w, r, pf, standing_prompt(w, r)):
+                continue
+            first = {"prompt": f"You are {w['name']}. Read {pf} and follow it.", "sid": fresh_sid or str(uuid.uuid4())}
+        argv = tool_argv(w, r, sid, first)
+        if IS_WIN and local(w, r):
+            argv = windows_wrap(argv)
+        before = set(list_dir(w, r, AGY_CONV)) if w["tool"] == "agy" and not sid else None
+        space = r["machines"].get(w["machine"], {}).get("space")
+        res = hc(["run"] + on(w, r) + ["--bg", "--keep", "--outlive-parent", "--no-notify", "--name", w["name"],
+                                       "--cwd", w["dir"]] + (["--label", f"herdr.space={space}"] if space else []) + ["--"] + argv)
+        if res[0] != 0:
+            print(f"  {w['name']:16} FAILED to start: {(res[2] or res[1]).strip()[:300]}")
+            continue
+        if first and w["tool"] == "claude":
+            ids[w["name"]] = first["sid"]
+        if before is not None:
+            for _ in range(15):  # agy names its conversation a moment after it starts
+                time.sleep(2)
+                new = [f[:-3] for f in set(list_dir(w, r, AGY_CONV)) - before if f.endswith(".db")]
+                if len(new) == 1:
+                    ids[w["name"]] = new[0]
+                    break
+        jsave(STATE, st)
+        try:
+            address = json.loads(res[1]).get("address") or addr(w, r)
+        except Exception:
+            address = addr(w, r)
+        time.sleep(2)
+        name_tab(w, r, address)
+        how = "resumed" if sid else "started"
+        note = "" if w["tool"] in ("claude", "agy") else " (copilot/codex restart in a new conversation)"
+        print(f"  {w['name']:16} {how} on {w['machine']} ({w['tool']}){note}")
+
+
+def cmd_ids(args):
+    r = roster()
+    st = state()
+    ids = st.setdefault("ids", {})
+    for w in r["workers"]:
+        i = info(w, r)
+        if status_of(i) in ("gone", "shell"):
+            continue
+        argv = " ".join((i.get("foreground") or {}).get("argv") or i.get("argv") or [])
+        m = re.search(r"(?:--resume|--session-id|--conversation)[= ]([0-9a-fA-F-]{36})", argv)
+        if m:
+            ids[w["name"]] = m.group(1)
+        if w["name"] in ids:
+            print(f"  {w['name']:16} {ids[w['name']]}")
+    jsave(STATE, st)
+
+
+# ---------------------------------------------------------------- jobs
+
+def cmd_job(args):
+    if not args:
+        die('Usage: teamctl job new "goal" | teamctl job log JN "text"')
+    os.makedirs(JOBS, exist_ok=True)
+    if args[0] == "new":
+        goal = " ".join(args[1:]) or die('Usage: teamctl job new "goal"')
+        n = 1 + max([int(d[1:]) for d in os.listdir(JOBS) if re.fullmatch(r"j\d+", d)] or [0])
+        j = f"j{n}"
+        os.makedirs(os.path.join(JOBS, j))
+        with open(os.path.join(JOBS, j, "log.md"), "w", encoding="utf-8") as f:
+            f.write(f"# {j}: {goal}\nstarted {time.strftime('%Y-%m-%d %H:%M')}\n\n")
+        print(j)
+    elif args[0] == "log" and len(args) >= 3:
+        with open(os.path.join(JOBS, args[1], "log.md"), "a", encoding="utf-8") as f:
+            f.write(f"- {time.strftime('%H:%M')} {' '.join(args[2:])}\n")
+        print("logged")
+    else:
+        die('Usage: teamctl job new "goal" | teamctl job log JN "text"')
+
+
+def cmd_jobs(args):
+    if not os.path.isdir(JOBS):
+        print("No jobs yet.")
+        return
+    for d in sorted((d for d in os.listdir(JOBS) if re.fullmatch(r"j\d+", d)), key=lambda x: int(x[1:])):
+        try:
+            with open(os.path.join(JOBS, d, "log.md"), encoding="utf-8") as f:
+                print(f"  {f.readline().strip('# ').strip()}")
+        except OSError:
+            print(f"  {d}")
+
+
+def contract(w, r, j, t, text):
+    head = r["head"]["name"]
+    how = (f"SendMessage to \"{head}\"" if w["tool"] == "claude"
+           else f"run: {hmsg_cmd(r, w['machine'])} send {head} \"DONE {j}/{t}: <one-line summary>\"")
+    return (f"[team job {j}/{t}] {text}\n"
+            f"When finished: write your full result to {result_path(w, j, t)} (create the folder), then {how} "
+            f"with one line: DONE {j}/{t}: <one-line summary>. If blocked: QUESTION {j}/{t}: <question>.")
+
+
+def cmd_contract(args):
+    if len(args) < 4:
+        die('Usage: teamctl contract WORKER JN TASK "task text"')
+    w, r = worker(args[0])
+    print(contract(w, r, args[1], args[2], " ".join(args[3:])))
+
+
+def cmd_send(args):
+    if len(args) < 4:
+        die('Usage: teamctl send WORKER JN TASK "task text"')
+    w, r = worker(args[0])
+    if w["tool"] == "claude":
+        die(f"{w['name']} is a Claude: send the text of `teamctl contract ...` with SendMessage to \"{w['name']}\".")
+    hm = r.get("hmsg_py") or die("roster.json has no hmsg_py (the path of hmsg.py on this machine).")
+    code, out, err = run([sys.executable, hm, "send", w["name"], "-"], stdin=contract(w, r, args[1], args[2], " ".join(args[3:])))
+    print((out or err).strip())
+
+
+def cmd_wait(args):
+    r = roster()
+    names = list(args) or [w["name"] for w in r["workers"]]
+    deadline = time.time() + 600
+    busy = names
+    while time.time() < deadline:
+        busy = [n for n in names if status_of(info(*worker(n))) in ("working", "starting")]
+        if not busy:
+            for n in names:
+                print(f"  {n:16} {status_of(info(*worker(n)))}")
+            return
+        time.sleep(5)
+    print(f"still working after 10 min: {', '.join(busy)} (look: teamctl read <worker>)")
+
+
+def cmd_result(args):
+    if len(args) < 3:
+        die("Usage: teamctl result WORKER JN TASK")
+    w, r = worker(args[0])
+    p = result_path(w, args[1], args[2])
+    text = read_file(w, r, p)
+    print(text if text is not None else f"(no result file yet: {p})")
+
+
+def cmd_read(args):
+    if not args:
+        die("Usage: teamctl read WORKER [lines]")
+    w, r = worker(args[0])
+    print(hc(["read", addr(w, r), "--lines", args[1] if len(args) > 1 else "40"])[1])
+
+
+def cmd_status(args):
+    r = roster()
+    print(f"head: {r['head']['name']} on {r['head']['machine']} (Claude workers: SendMessage; others: hmsg)")
+    rel = (r.get("relay") or {}).get("name")
+    if rel:
+        code, out, _ = hc(["get", rel, "--json"])
+        live = code == 0 and '"live"' in out
+        print(f"  {'relay':16} {'running' if live else 'NOT running: run ./teamctl up'}")
+    for w in r["workers"]:
+        via = f"SendMessage {w['name']}" if w["tool"] == "claude" else "hmsg (teamctl send)"
+        print(f"  {w['name']:16} {w['tool']:8} {w['machine']:12} {status_of(info(w, r)):8} {via}")
+
+
+def main():
+    for s in (sys.stdout, sys.stderr):
+        try:
+            s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "help"):
+        print(__doc__)
+        return
+    fn = {"up": cmd_up, "ids": cmd_ids, "job": cmd_job, "jobs": cmd_jobs, "contract": cmd_contract, "send": cmd_send,
+          "wait": cmd_wait, "result": cmd_result, "read": cmd_read, "status": cmd_status}.get(sys.argv[1])
+    if not fn:
+        die(f"Unknown command {sys.argv[1]}. teamctl --help")
+    fn(sys.argv[2:])
+
+
+if __name__ == "__main__":
+    main()

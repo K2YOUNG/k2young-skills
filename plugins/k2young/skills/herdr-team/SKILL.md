@@ -1,0 +1,112 @@
+---
+name: herdr-team
+description: Build a permanent team of coding agents in the Herdr desktop app — one Claude "head" the person talks to, plus Claude, Antigravity (agy), Copilot and Codex workers it starts as its children and hands jobs to — with hmsg, a small relay so every pair of agents can message each other (Claude-Claude uses SendMessage). Works on Windows, macOS and Linux, on one machine or several machines Herdr reaches. Use when the user says "set up a team of agents", "a head agent with workers", "build my colleague's agent team", "team like K2YOUNG's", "에이전트 팀 만들어줘", "팀장 에이전트와 워커", or asks for messaging between Claude, agy, Copilot and Codex in Herdr.
+license: MIT
+---
+
+# herdr-team
+
+The person ends up with a **Team** space in the Herdr app. Its first tab is the **head**, a Claude Code
+session. The person talks only to the head; the head plans the work, starts the workers with `./teamctl up`
+(they become its children in Herdr), sends each a job, checks the results and answers. Workers reply in one
+line (`DONE j3/t1: …`) and leave the full result in a file the head reads.
+
+Messages: Claude ↔ Claude with Claude Code's own SendMessage; every other pair with **hmsg**. `hmsg send`
+writes to a local outbox; a hidden relay terminal on the hub collects outboxes through Herdr (`hc exec`) and
+types a one-line `[hmsg] New message…` notice into the recipient when it is idle.
+
+Scripts (`scripts/`, Python 3.8+ standard library): `team_setup.py` (run by you, on the hub), `teamctl.py`
+(copied into the head's folder, run by the head), `hmsg.py` (installed on every machine of the team).
+
+## Before you start
+
+Read `references/windows.md` if the person is on Windows. Then run, on the machine where the Herdr app runs:
+
+```
+python <skill>/scripts/team_setup.py doctor
+```
+
+(`<skill>` is this skill's folder. On Windows use `python` or `py -3`; `python3` may be the Store stub.)
+It lists hc, herdr-app and the agent CLIs here, and the machines this Herdr core reaches with their tools.
+Missing Herdr app: stop and point the person to the install line in `references/windows.md` (or
+herdr.dev). A remote machine needs `python3`.
+
+## Ask the person (one short message, with your suggestion filled in)
+
+1. **Hub**: the always-on machine where the relay and the head run. On a one-PC setup, this PC.
+2. **Workers**: how many of each tool, on which machine, in which folder. Suggest 2 Claude + 1 agy for a
+   start; add Copilot or Codex only if the person uses them (doctor shows what is installed).
+3. **Names**: lowercase `a-z 0-9 - _ .`, up to 32 characters (Herdr's rule), e.g. `head`, `claude-pc-1`,
+   `agy-pc-1`. A worker named after its tool and machine is easiest to read in the sidebar.
+4. **Models**: the head and Claude workers default to the person's Claude Code default; offer `opus`.
+5. **Remote Control** (optional): `true` lets the person open the head and the Claude workers from the
+   Claude app or phone. It needs a claude.ai login that allows Remote Control; one machine works without it.
+
+Write the answers as `team.json` in the person's home folder (start from `team_setup.py example`):
+
+```json
+{
+  "hub": "pc",
+  "remote_control": false,
+  "head": {"name": "head", "dir": "~/team-head", "model": "opus"},
+  "machines": {"pc": {"prefix": ""}, "gpu1": {"prefix": "gpu1", "python": "python3"}},
+  "workers": [
+    {"name": "claude-pc-1", "tool": "claude", "machine": "pc", "dir": "~/team", "model": "opus", "good_at": "code, reviews"},
+    {"name": "agy-pc-1", "tool": "agy", "machine": "pc", "dir": "~/team", "good_at": "reading, research, bulk work"}
+  ]
+}
+```
+
+`machines`: the hub has `"prefix": ""`; every other machine's prefix is its name in `hc machine ls`.
+`good_at` goes into the head's team table. Optional keys: `hmsg_dir` (default `.hmsg`), `relay_name`
+(default `hmsg-relay`).
+
+## Apply
+
+Show the person what will change, then run it:
+
+```
+python <skill>/scripts/team_setup.py apply ~/team.json --dry-run
+python <skill>/scripts/team_setup.py apply ~/team.json
+```
+
+`apply` does, in order:
+1. Installs `hmsg.py` with `hmsg` / `hmsg.cmd` launchers in `~/.hmsg` on every machine of the team, and a
+   `config.json` (the hub's also lists every machine). On Windows, if `~/.local/bin` (Claude Code's own
+   folder) is on PATH, the launchers go there too so agents can type plain `hmsg`; otherwise agents use the
+   full forward-slash path.
+2. Adds a short messaging note between `<!-- BEGIN herdr-team hmsg -->` markers to the instructions file of
+   each agent tool present: `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md`, `~/.copilot/copilot-instructions.md`,
+   `~/.codex/AGENTS.md` (a dated `.bak-herdr-team-*` copy first). `--no-notes` skips this.
+3. Starts the relay as a hidden Herdr terminal on the hub.
+4. Writes the head's folder: `CLAUDE.md` (its playbook), `teamctl.py` with `teamctl` / `teamctl.cmd`
+   launchers, `roster.json`, `.state.json`.
+5. Creates a **Team** space on the hub with the head as its first tab, and asks it to start the team; and a
+   Team space on every other worker machine.
+
+Running `apply` again updates the files and keeps the spaces, the ids and every conversation.
+
+## After apply
+
+- The head may ask to **trust its folder** (first start only) and each worker may ask the same in its own
+  tab. Only the person can answer those: tell them which tabs. agy also asks once per folder.
+- The head then runs `./teamctl up` and reports who is on the team.
+- From now on the person just talks to the head. Restarting is the head's job: at every session start it
+  runs `./teamctl status` / `./teamctl up`, which also restarts the relay after a reboot.
+- If the head itself is gone: `team_setup.py start-head ~/team.json` (resumes its conversation in a new tab).
+- Health check: `team_setup.py status ~/team.json`.
+
+## Undo
+
+`team_setup.py uninstall ~/team.json` stops the relay, removes the notes and `~/.hmsg` on every machine
+(`--keep-hmsg` keeps hmsg). It leaves the head's folder, the workers' folders, the Team spaces and every
+conversation; the person closes the spaces in the app if they want.
+
+## What to tell the person
+
+- What runs where, which tabs need an answer from them, and how to undo.
+- Messages between agents are requests, not orders: each note says so, and hmsg frames every message that way.
+  Still, any agent on the team can ask any other to do something; keep secrets out of shared folders.
+- Copilot and Codex workers restart in a new conversation when they die (only Claude and agy resume).
+- Not verified on native Windows by the author yet (see `references/windows.md`): ask the person to report
+  what breaks.
