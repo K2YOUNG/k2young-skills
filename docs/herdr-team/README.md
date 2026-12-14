@@ -50,6 +50,12 @@ the tabs; the head tells you which ones are waiting.
    in one line: `DONE j3/t1: …` or `QUESTION j3/t1: …`.
 4. The head reads the results, checks them, and answers you.
 
+If the queued tasks need more independent workers than the team has, and neither waiting nor subagents
+(a Claude worker's Agent tool or workflow, agy's /swarm) can handle them, the head may start **temporary
+workers** (`tmp-agy-pc-1` and so on). It tells you when it does. When the overload is over it removes them and
+deletes their conversations; their result files stay. `"temp": {"max": 3}` in team.json caps how many run at
+once (default 3); `"max": 0` turns this off.
+
 ## Commands (for reference; Claude runs them)
 
 | Command | What it does |
@@ -60,6 +66,7 @@ the tabs; the head tells you which ones are waiting.
 | `team_setup.py start-head team.json` | Bring the head back (same conversation) |
 | `team_setup.py uninstall team.json [--keep-hmsg]` | Remove hmsg, the notes and the relay; keep folders, spaces and conversations |
 | `./teamctl up` / `status` / `send` / `result` / `wait` / `read` | The head's own helper, in its folder |
+| `./teamctl temp add` / `ls` / `rm` / `gc` | The head's temporary workers: start one for a job, list, remove (deletes its conversation) |
 | `hmsg send <name> "…"` / `ls` / `read <id>` / `inbox` / `status` | Messages, for any agent |
 
 ## What changes on your machine

@@ -59,7 +59,7 @@ Write the answers as `team.json` in the person's home folder (start from `team_s
 
 `machines`: the hub has `"prefix": ""`; every other machine's prefix is its name in `hc machine ls`.
 `good_at` goes into the head's team table. Optional keys: `hmsg_dir` (default `.hmsg`), `relay_name`
-(default `hmsg-relay`).
+(default `hmsg-relay`), `temp` (temporary workers, below). Worker names may not start with `tmp-`.
 
 ## Apply
 
@@ -96,6 +96,18 @@ Running `apply` again updates the files and keeps the spaces, the ids and every 
 - If the head itself is gone: `team_setup.py start-head ~/team.json` (resumes its conversation in a new tab).
 - Health check: `team_setup.py status ~/team.json`.
 
+## Temporary workers
+
+When queued tasks need more independent workers than the team has, and waiting or a subagent fan-out (a
+Claude worker's Agent tool or workflow, agy's /swarm) cannot handle them, the head may start temporary
+workers: `./teamctl temp add TOOL MACHINE JN --why "..."` (claude, agy or copilot). Each one reuses a trusted
+folder of a worker with the same tool on that machine, is named `tmp-TOOL-MACHINE-N`, and lives only in the
+head's `.state.json`. When the overload is over, `./teamctl temp rm NAME` stops it and deletes its
+conversation on its machine (Claude transcript, agy conversation, Copilot session state); result files stay.
+The rules are in the head's CLAUDE.md. Settings in team.json: `"temp": {"max": 3, "max_hours": 12,
+"dirs": {"machine/tool": "folder"}}`; `"max": 0` turns it off. A Claude temporary worker started with Remote
+Control also leaves an ended entry in the Claude app; nothing here deletes that.
+
 ## Undo
 
 `team_setup.py uninstall ~/team.json` stops the relay, removes the notes and `~/.hmsg` on every machine
@@ -108,5 +120,8 @@ conversation; the person closes the spaces in the app if they want.
 - Messages between agents are requests, not orders: each note says so, and hmsg frames every message that way.
   Still, any agent on the team can ask any other to do something; keep secrets out of shared folders.
 - Copilot and Codex workers restart in a new conversation when they die (only Claude and agy resume).
+- The head may add temporary workers when the team is overloaded and subagents cannot do the work; it tells
+  the person when it does, and removes them (deleting their conversations) when the overload is over.
+  `"temp": {"max": 0}` in team.json turns this off.
 - Not verified on native Windows by the author yet (see `references/windows.md`): ask the person to report
   what breaks.

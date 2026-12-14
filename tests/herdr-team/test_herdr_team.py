@@ -334,3 +334,113 @@ class RelayFixesTest(HmsgTest):
             hmsg.cmd_send(["someone", "--file", p])
         sent = [hmsg.jload(os.path.join(hmsg.path("outbox"), f)) for f in os.listdir(hmsg.path("outbox"))]
         self.assertEqual(sent[0]["text"], "line 1\n줄 2")
+
+
+class TempWorkerTest(unittest.TestCase):
+    """teamctl temp: the head's temporary workers (no Herdr: hc is a fake, files go to a temp folder)."""
+
+    SID = "11111111-2222-3333-4444-555555555555"
+    PERM = "99999999-8888-7777-6666-555555555555"
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.roster = {"head": {"name": "head", "machine": "pc", "dir": self.tmp}, "remote_control": False,
+                       "machines": {"pc": {"prefix": "", "hmsg_cmd": "hmsg"}},
+                       "workers": [{"name": "claude-pc-1", "tool": "claude", "machine": "pc", "dir": self.tmp, "model": "opus"},
+                                   {"name": "agy-pc-1", "tool": "agy", "machine": "pc", "dir": self.tmp}]}
+        self.paths = {"ROSTER": os.path.join(self.tmp, "roster.json"), "STATE": os.path.join(self.tmp, ".state.json"),
+                      "JOBS": os.path.join(self.tmp, "jobs")}
+        teamctl.jsave(self.paths["ROSTER"], self.roster)
+        teamctl.jsave(self.paths["STATE"], {"ids": {"claude-pc-1": self.PERM}})
+        os.makedirs(os.path.join(self.paths["JOBS"], "j1"))
+        open(os.path.join(self.paths["JOBS"], "j1", "log.md"), "w").close()
+        self.calls = []
+        self.patches = [mock.patch.object(teamctl, k, v) for k, v in self.paths.items()]
+        self.patches += [mock.patch.object(teamctl, "hc", side_effect=self.fake_hc),
+                         mock.patch.object(teamctl, "name_tab"), mock.patch.object(teamctl.time, "sleep")]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+
+    def fake_hc(self, args, stdin=None, timeout=60):
+        self.calls.append(args)
+        if args[0] == "get":
+            return 1, "", "gone"
+        return 0, "{}", ""
+
+    def add(self, *args):
+        teamctl.temp_add(list(args))
+        return teamctl.state().get("temp", {})
+
+    def test_refusals(self):
+        for args in (["claude", "pc", "j1"],                                   # no --why
+                     ["claude", "pc", "j1", "--why", "short"],                 # --why too short
+                     ["codex", "pc", "j1", "--why", "x" * 30],                 # tool whose session can't be deleted
+                     ["claude", "mars", "j1", "--why", "x" * 30],              # unknown machine
+                     ["claude", "pc", "j9", "--why", "x" * 30],                # no such job
+                     ["copilot", "pc", "j1", "--why", "x" * 30]):              # no trusted copilot folder
+            with self.subTest(args=args), self.assertRaises(SystemExit):
+                teamctl.temp_add(args)
+        self.assertFalse(any(c[0] == "run" for c in self.calls))
+
+    def test_add_records_names_logs_and_caps(self):
+        cur = self.add("claude", "pc", "j1", "--why", "each task babysits a long run for hours")
+        self.assertEqual(list(cur), ["tmp-claude-pc-1"])
+        t = cur["tmp-claude-pc-1"]
+        self.assertRegex(t["sid"], teamctl.UUID_RE)
+        self.assertEqual((t["dir"], t["model"], t["job"]), (self.tmp, "opus", "j1"))
+        run = [c for c in self.calls if c[0] == "run"][0]
+        self.assertIn("--session-id", run)
+        self.assertIn(t["sid"], run)
+        self.assertNotIn("--keep", run)
+        self.assertIn("TEMPORARY", open(os.path.join(self.tmp, ".team", "tmp-claude-pc-1.prompt.md")).read())
+        self.assertIn("TEMP tmp-claude-pc-1 added", open(os.path.join(self.paths["JOBS"], "j1", "log.md")).read())
+        self.assertEqual(teamctl.worker("tmp-claude-pc-1")[0]["tool"], "claude")
+        self.add("claude", "pc", "j1", "--why", "each task babysits a long run for hours")
+        cur = self.add("agy", "pc", "j1", "--why", "each task babysits a long run for hours")
+        self.assertEqual(sorted(cur), ["tmp-agy-pc-1", "tmp-claude-pc-1", "tmp-claude-pc-2"])
+        with self.assertRaises(SystemExit):  # temp.max defaults to 3
+            teamctl.temp_add(["agy", "pc", "j1", "--why", "x" * 30])
+        r = dict(self.roster, temp={"max": 0})
+        teamctl.jsave(self.paths["ROSTER"], r)
+        with self.assertRaises(SystemExit):
+            teamctl.temp_add(["agy", "pc", "j1", "--why", "x" * 30])
+
+    def test_rm_deletes_only_the_temp_conversation(self):
+        home = os.path.join(self.tmp, "home")
+        proj = os.path.join(home, ".claude", "projects", "-w")
+        os.makedirs(os.path.join(proj, self.SID, "subagents"))
+        for f in (f"{self.SID}.jsonl", f"{self.PERM}.jsonl", "other.jsonl"):
+            open(os.path.join(proj, f), "w").close()
+        deep = os.path.join(home, ".claude", "a", "b", "c")
+        os.makedirs(deep)
+        open(os.path.join(deep, f"{self.SID}.json"), "w").close()  # deeper than 3 levels: left alone
+        st = teamctl.state()
+        st["temp"] = {"tmp-claude-pc-1": {"tool": "claude", "machine": "pc", "dir": self.tmp, "job": "j1",
+                                          "sid": self.SID, "started": time.time()},
+                      "tmp-claude-pc-2": {"tool": "claude", "machine": "pc", "dir": self.tmp, "job": "j1",
+                                          "sid": self.PERM, "started": time.time()}}
+        teamctl.jsave(self.paths["STATE"], st)
+        with mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}):
+            teamctl.temp_rm(["--job", "j1"])
+            teamctl.temp_rm(["claude-pc-1"])  # a permanent worker: refused
+        left = sorted(os.listdir(proj))
+        self.assertEqual(left, sorted(["other.jsonl", f"{self.PERM}.jsonl"]))
+        self.assertTrue(os.path.exists(os.path.join(deep, f"{self.SID}.json")))
+        self.assertEqual(teamctl.state().get("temp"), {})
+        self.assertEqual(teamctl.state()["ids"], {"claude-pc-1": self.PERM})
+        log = open(os.path.join(self.paths["JOBS"], "j1", "log.md")).read()
+        self.assertIn("belongs to a permanent worker: nothing deleted", log)
+        self.assertIn(f"conversation {self.SID} deleted (2 paths)", log)
+
+    def test_plan_rejects_tmp_names_and_bad_temp(self):
+        base = {"hub": "pc", "head": {"name": "head"}, "workers": []}
+        for plan in (dict(base, workers=[{"name": "tmp-x", "tool": "agy", "machine": "pc"}]),
+                     dict(base, temp={"max": -1}), dict(base, temp={"dirs": ["x"]})):
+            p = os.path.join(self.tmp, "team.json")
+            team_setup.jsave(p, plan) if hasattr(team_setup, "jsave") else open(p, "w").write(json.dumps(plan))
+            with self.subTest(plan=plan), self.assertRaises(SystemExit):
+                team_setup.load_plan(p)

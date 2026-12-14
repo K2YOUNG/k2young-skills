@@ -236,6 +236,12 @@ def load_plan(p):
             die(f"Name {n!r}: use 1-32 of a-z 0-9 - _ . starting with a letter or digit (Herdr's rule), not shaped like t7.")
     if len(set(names)) != len(names):
         die("Names must be unique.")
+    if any(n.startswith("tmp-") for n in names):
+        die("Names starting with tmp- are kept for the head's temporary workers.")
+    temp = plan.get("temp") or {}
+    if not isinstance(temp, dict) or not isinstance(temp.get("max", 3), int) or temp.get("max", 3) < 0 \
+            or not isinstance(temp.get("dirs", {}), dict):
+        die('temp must look like {"max": 3, "max_hours": 12, "dirs": {"machine/tool": "folder"}} (max 0 turns temporary workers off).')
     if not re.fullmatch(r"\.?[A-Za-z0-9][A-Za-z0-9_-]*", plan.get("hmsg_dir", ".hmsg")):
         die("hmsg_dir must be a plain folder name in the home folder, like .hmsg")
     ms = machines_of(plan)
@@ -437,6 +443,8 @@ def cmd_apply(args):
               "relay": {"name": relay, "argv": relay_argv},
               "machines": {n: {"prefix": ms[n].prefix, "python": lay[n]["python"], "hmsg_cmd": lay[n]["cmd"], "hmsg_cmd_sh": lay[n]["cmd_sh"],
                                "space": spaces.get(n)} for n in sorted(used)},
+              "temp": {**(plan.get("temp") or {}), "dirs": {k: ms[k.split("/")[0]].expand(v) if k.split("/")[0] in ms else v
+                                                            for k, v in ((plan.get("temp") or {}).get("dirs") or {}).items()}},
               "workers": workers}
     table = "\n".join(f"| {w['name']} | {w['tool']} | {w['machine']} | {w.get('good_at', '')} |" for w in plan["workers"])
     notes = ""

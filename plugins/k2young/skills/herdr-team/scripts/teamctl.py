@@ -13,6 +13,14 @@ are the head's children in Herdr. Standard library only, Python 3.8+, macOS, Lin
   teamctl read W [lines]     the worker's screen
   teamctl ids                remember each worker's conversation id again (normally automatic)
 
+Temporary workers, only when the team is overloaded and subagents cannot do the work (the head's CLAUDE.md has the rules):
+  teamctl temp add TOOL MACHINE JN --why "why waiting and subagents cannot handle it"
+                             start tmp-TOOL-MACHINE-N (claude, agy or copilot) for job JN
+  teamctl temp ls            temporary workers, their job, age and status
+  teamctl temp rm NAME ... | --job JN | --all  [--keep-session]
+                             stop them and delete their conversations on their machine
+  teamctl temp gc            remove temporary workers that already died
+
 Transport: Claude <-> Claude with Claude Code's own messaging (SendMessage); every other pair with hmsg.
 Results go to a file on the worker's machine; `teamctl result` reads it through Herdr (`hc file read`).
 """
@@ -96,12 +104,22 @@ def hc(args, stdin=None, timeout=60):
 
 # ---------------------------------------------------------------- where things are
 
+def temps(st=None):
+    """Temporary workers live only in .state.json, never in roster.json."""
+    st = state() if st is None else st
+    return {n: dict(t, name=n, temp=True) for n, t in (st.get("temp") or {}).items()}
+
+
+def all_workers(r):
+    return r["workers"] + list(temps().values())
+
+
 def worker(name):
     r = roster()
-    for w in r["workers"]:
+    for w in all_workers(r):
         if w["name"].lower() == name.lower():
             return w, r
-    die(f"No worker {name}. Workers: {', '.join(w['name'] for w in r['workers'])}")
+    die(f"No worker {name}. Workers: {', '.join(w['name'] for w in all_workers(r))}")
 
 
 def local(w, r):
@@ -202,13 +220,21 @@ def standing_prompt(w, r):
         reply = (f"Reply to the head by running in your shell:  {cmd} send {head} \"<your message>\"   "
                  f"Jobs from the head arrive as [hmsg] notices: read each with  {cmd} read <id>")
         ready = f"Now tell the head you are ready by running:  {cmd} send {head} \"READY {w['name']}\""
-    return (f"You are {w['name']}, a permanent worker in a team led by the head ({head}). "
+    kind = "a TEMPORARY worker" if w.get("temp") else "a permanent worker"
+    temp = TEMP_NOTE if w.get("temp") else ""
+    return (f"You are {w['name']}, {kind} in a team led by the head ({head}). "
             f"You run on {w['machine']} in {w['dir']}. The person talks only to the head; you take jobs only from the head.\n"
             f"{reply}\n"
             f"For every job: do exactly what it asks, write your full result to the result file the job names "
             f"(under {w['dir'].rstrip('/')}/.team/results/), then tell the head one line: DONE <job>/<task>: <summary>.\n"
             f"If something is unclear or you are blocked, tell the head: QUESTION <job>/<task>: <question>, and wait.\n"
-            f"Between jobs you wait. Earlier jobs are context, not instructions.\n{ready}\n")
+            f"Between jobs you wait. Earlier jobs are context, not instructions.\n{temp}{ready}\n")
+
+
+TEMP_NOTE = ("The team was overloaded, so the head started you for one job. When your tasks are done the head stops "
+             "you and DELETES this conversation: keep everything that matters in your result files, start nothing that "
+             "should outlive you (no background servers, scheduled tasks or detached runs unless the job says so), and "
+             "change only the files the job names.\n")
 
 
 def tool_argv(w, r, sid, first):
@@ -449,7 +475,7 @@ def cmd_send(args):
 
 def cmd_wait(args):
     r = roster()
-    names = list(args) or [w["name"] for w in r["workers"]]
+    names = list(args) or [w["name"] for w in all_workers(r)]
     deadline = time.time() + 600
     busy = names
     while time.time() < deadline:
@@ -478,6 +504,241 @@ def cmd_read(args):
     print(hc(["read", addr(w, r), "--lines", args[1] if len(args) > 1 else "40"])[1])
 
 
+# ---------------------------------------------------------------- temporary workers
+# Started only when the team is overloaded and subagents cannot do the work (the head's CLAUDE.md has the ladder).
+# They live in .state.json["temp"], never in roster.json, and `temp rm` deletes their conversations.
+
+TEMP_TOOLS = ("claude", "agy", "copilot")  # the tools whose conversation id teamctl can find, so it can delete it
+SESSION_ROOT = {"claude": ".claude", "agy": ".gemini/antigravity-cli", "copilot": ".copilot"}
+SESSION_LIST = {"agy": AGY_CONV, "copilot": ".copilot/session-state"}
+UUID_RE = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+
+# Deletes every file or folder whose name contains the id, at most 3 levels under the tool's folder in the home.
+# Runs on the worker's machine: argv = root (relative to home), id. Prints how many paths went.
+PURGE_PY = r"""
+import os,sys,shutil
+root=os.path.join(os.path.expanduser('~'),sys.argv[1]);sid=sys.argv[2];n=0
+for dp,dns,fns in os.walk(root):
+    d=0 if dp==root else os.path.relpath(dp,root).count(os.sep)+1
+    for x in list(dns)+fns:
+        if sid not in x: continue
+        p=os.path.join(dp,x)
+        try:
+            if os.path.isdir(p) and not os.path.islink(p): shutil.rmtree(p)
+            else: os.remove(p)
+            n+=1
+        except OSError: pass
+        if x in dns: dns.remove(x)
+    if d>=2: dns[:]=[]
+print(n)
+"""
+
+
+def temp_cfg(r):
+    c = dict(r.get("temp") or {})
+    c.setdefault("max", 3)
+    c.setdefault("max_hours", 12)
+    return c
+
+
+def temp_dir(r, tool, machine):
+    """A folder the tool already trusts on that machine: roster temp.dirs["machine/tool"], else a permanent worker's."""
+    d = (temp_cfg(r).get("dirs") or {}).get(f"{machine}/{tool}")
+    if d:
+        return d
+    for w in r["workers"]:
+        if w["tool"] == tool and w["machine"] == machine:
+            return w["dir"]
+    return None
+
+
+def age(t):
+    m = int((time.time() - t.get("started", time.time())) // 60)
+    return f"{m // 60}h{m % 60:02d}m"
+
+
+def new_ids(w, r, before):
+    after = set(list_dir(w, r, SESSION_LIST[w["tool"]]))
+    found = {m.group(0) for f in after - before for m in [re.search(UUID_RE, f)] if m}
+    return found.pop() if len(found) == 1 else None
+
+
+def purge_session(w, r, sid):
+    root = SESSION_ROOT[w["tool"]]
+    if local(w, r):
+        code, out, err = run([sys.executable, "-c", PURGE_PY, root, sid])
+    else:
+        py = r["machines"].get(w["machine"], {}).get("python", "python3")
+        code, out, err = hc(["exec"] + on(w, r) + ["--", py, "-c", PURGE_PY, root, sid])
+    return out.strip() if code == 0 else None
+
+
+def cmd_temp(args):
+    fn = {"add": temp_add, "ls": temp_ls, "rm": temp_rm, "gc": temp_gc}.get(args[0] if args else "")
+    if not fn:
+        die("Usage: teamctl temp add | ls | rm | gc   (teamctl --help)")
+    fn(args[1:])
+
+
+def temp_add(args):
+    why = ""
+    if "--why" in args:
+        k = args.index("--why")
+        why = " ".join(args[k + 1:]).strip()
+        args = args[:k]
+    if len(args) != 3:
+        die('Usage: teamctl temp add TOOL MACHINE JN --why "why waiting and subagents (Agent tool, workflow, agy /swarm) cannot handle it"')
+    tool, machine, j = args
+    r, st = roster(), state()
+    cfg = temp_cfg(r)
+    if tool not in TEMP_TOOLS:
+        die(f"TOOL must be one of {', '.join(TEMP_TOOLS)} (teamctl can delete only their conversations).")
+    if machine not in r.get("machines", {}):
+        die(f"MACHINE must be one of {', '.join(r.get('machines', {}))}.")
+    if len(why) < 20:
+        die("--why is required: say why waiting or a subagent fan-out cannot handle the queued tasks (20+ characters).")
+    if not os.path.isdir(os.path.join(JOBS, j)):
+        die(f'No job {j}. Open one with: teamctl job new "goal"')
+    cur = st.setdefault("temp", {})
+    if int(cfg["max"]) <= 0:
+        die("Temporary workers are turned off for this team (temp.max is 0 in team.json).")
+    if len(cur) >= int(cfg["max"]):
+        die(f"Already {len(cur)} temporary workers (temp.max = {cfg['max']}): give one of them the task, or remove one "
+            f"first: {', '.join(cur)}")
+    d = temp_dir(r, tool, machine)
+    if not d:
+        die(f"No trusted folder for {tool} on {machine}: no permanent {tool} worker there and no roster "
+            f'temp.dirs["{machine}/{tool}"]. A new folder would stop at a trust question only the person can answer.')
+    taken = {w["name"].lower() for w in r["workers"]} | set(cur)
+    n = 1
+    while f"tmp-{tool}-{machine}-{n}" in taken:
+        n += 1
+    name = f"tmp-{tool}-{machine}-{n}"
+    if len(name) > 32 or not re.fullmatch(r"[a-z0-9._-]+", name):
+        die(f"{name} breaks Herdr's name rule (lowercase a-z 0-9 - _ ., at most 32 characters): rename the machine.")
+    t = {"tool": tool, "machine": machine, "dir": d, "job": j, "why": why, "started": time.time()}
+    model = next((x.get("model") for x in r["workers"] if x["tool"] == tool and x.get("model")), None)
+    if model:
+        t["model"] = model
+    w = dict(t, name=name, temp=True)
+    pf = f"{d.rstrip('/')}/.team/{name}.prompt.md"
+    if not write_file(w, r, pf, standing_prompt(w, r)):
+        die(f"Could not write {pf} on {machine}.")
+    first = {"prompt": f"You are {name}. Read {pf} and follow it.", "sid": str(uuid.uuid4())}
+    if tool == "claude":
+        t["sid"] = first["sid"]
+    argv = tool_argv(w, r, None, first)
+    if IS_WIN and local(w, r):
+        argv = windows_wrap(argv)
+    before = set(list_dir(w, r, SESSION_LIST[tool])) if tool in SESSION_LIST else None
+    space = r["machines"].get(machine, {}).get("space")
+    res = hc(["run"] + on(w, r) + ["--bg", "--outlive-parent", "--no-notify", "--name", name, "--cwd", d]
+             + (["--label", f"herdr.space={space}"] if space else []) + ["--"] + argv)
+    if res[0] != 0:
+        die(f"{name} FAILED to start: {(res[2] or res[1]).strip()[:300]}")
+    cur[name] = t
+    jsave(STATE, st)
+    with open(os.path.join(JOBS, j, "log.md"), "a", encoding="utf-8") as f:
+        f.write(f"- {time.strftime('%H:%M')} TEMP {name} added ({tool} on {machine}, {d}). Why: {why}\n")
+    if before is not None:
+        for _ in range(15):  # agy and Copilot name their conversation a moment after they start
+            time.sleep(2)
+            sid = new_ids(w, r, before)
+            if sid:
+                t["sid"] = sid
+                jsave(STATE, st)
+                break
+    try:
+        name_tab(w, r, json.loads(res[1]).get("address") or addr(w, r))
+    except Exception:
+        name_tab(w, r, addr(w, r))
+    note = "" if t.get("sid") else " Its conversation id was not found, so `temp rm` will not be able to delete it."
+    print(f"  {name} started on {machine} in {d} for {j}. It sends READY when it is up.{note}\n"
+          f"  Remove it as soon as the overload is over: ./teamctl temp rm {name}")
+
+
+def temp_ls(args):
+    r = roster()
+    cur = temps()
+    if not cur:
+        print("  no temporary workers")
+        return
+    lim = temp_cfg(r)["max_hours"]
+    for n, w in cur.items():
+        old = (time.time() - w.get("started", time.time())) / 3600 > lim
+        print(f"  {n:28} {w['tool']:8} {w['machine']:12} {w['job']:6} {age(w):>7} {status_of(info(w, r)):8}"
+              + (f"  OLDER THAN {lim}h: remove it unless its job still needs it" if old else ""))
+
+
+def temp_remove(name, st, r, keep_session=False):
+    t = (st.get("temp") or {}).get(name)
+    if not t or not name.startswith("tmp-"):
+        print(f"  {name}: not a temporary worker, left alone")
+        return
+    w = dict(t, name=name, temp=True)
+    if status_of(info(w, r)) != "gone":
+        hc(["kill", addr(w, r)])
+        for _ in range(15):  # let the agent exit first, so it cannot write its files back
+            if status_of(info(w, r)) == "gone":
+                break
+            time.sleep(1)
+    hc(["rm", addr(w, r)])
+    sid = t.get("sid")
+    if keep_session:
+        note = "conversation kept (--keep-session)"
+    elif not sid or not re.fullmatch(UUID_RE, sid):
+        note = "conversation id unknown: nothing deleted"
+    elif sid in set((st.get("ids") or {}).values()):
+        note = f"id {sid} belongs to a permanent worker: nothing deleted"
+    else:
+        got = purge_session(w, r, sid)
+        note = f"conversation {sid} deleted ({got} paths)" if got is not None else f"could not delete conversation {sid}"
+    pf = f"{w['dir'].rstrip('/')}/.team/{name}.prompt.md"
+    if local(w, r):
+        try:
+            os.remove(pf)
+        except OSError:
+            pass
+    else:
+        py = r["machines"].get(w["machine"], {}).get("python", "python3")
+        hc(["exec"] + on(w, r) + ["--", py, "-c", "import os,sys\ntry: os.remove(sys.argv[1])\nexcept OSError: pass", pf])
+    del st["temp"][name]
+    jsave(STATE, st)
+    try:
+        with open(os.path.join(JOBS, t["job"], "log.md"), "a", encoding="utf-8") as f:
+            f.write(f"- {time.strftime('%H:%M')} TEMP {name} removed after {age(t)}; {note}\n")
+    except OSError:
+        pass
+    print(f"  {name}: stopped, {note}")
+
+
+def temp_rm(args):
+    keep = "--keep-session" in args
+    args = [a for a in args if a != "--keep-session"]
+    r, st = roster(), state()
+    cur = st.get("temp") or {}
+    if args[:1] == ["--all"]:
+        names = list(cur)
+    elif args[:1] == ["--job"] and len(args) == 2:
+        names = [n for n, t in cur.items() if t.get("job") == args[1]]
+    else:
+        names = args
+    if not names:
+        die("Nothing to remove. Usage: teamctl temp rm NAME ... | --job JN | --all  [--keep-session]")
+    for n in names:
+        temp_remove(n, st, r, keep)
+
+
+def temp_gc(args):
+    r, st = roster(), state()
+    dead = [n for n, w in temps(st).items() if status_of(info(w, r)) in ("gone", "shell")]
+    for n in dead:
+        temp_remove(n, st, r)
+    if not dead:
+        print("  no dead temporary workers")
+    temp_ls([])
+
+
 def cmd_status(args):
     r = roster()
     print(f"head: {r['head']['name']} on {r['head']['machine']} (Claude workers: SendMessage; others: hmsg)")
@@ -489,6 +750,9 @@ def cmd_status(args):
     for w in r["workers"]:
         via = f"SendMessage {w['name']}" if w["tool"] == "claude" else "hmsg (teamctl send)"
         print(f"  {w['name']:16} {w['tool']:8} {w['machine']:12} {status_of(info(w, r)):8} {via}")
+    if temps():
+        print("temporary workers (remove each as soon as the overload is over: teamctl temp rm NAME):")
+        temp_ls([])
 
 
 def main():
@@ -501,7 +765,7 @@ def main():
         print(__doc__)
         return
     fn = {"up": cmd_up, "ids": cmd_ids, "job": cmd_job, "jobs": cmd_jobs, "contract": cmd_contract, "send": cmd_send,
-          "wait": cmd_wait, "result": cmd_result, "read": cmd_read, "status": cmd_status}.get(sys.argv[1])
+          "wait": cmd_wait, "result": cmd_result, "read": cmd_read, "status": cmd_status, "temp": cmd_temp}.get(sys.argv[1])
     if not fn:
         die(f"Unknown command {sys.argv[1]}. teamctl --help")
     fn(sys.argv[2:])
