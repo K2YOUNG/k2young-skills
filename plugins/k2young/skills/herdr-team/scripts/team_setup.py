@@ -390,6 +390,7 @@ def cmd_apply(args):
         say(f"  {n}: hmsg in {L['base']} (agents there run: {L['cmd']}" + ("" if L["cmd_sh"] == L["cmd"] else f"; Claude: {L['cmd_sh']}") + ")")
         m.write(f"{L['base']}/.herdr-team", "made by herdr-team; uninstall removes this folder\n", dry)
         m.write(L["script"], read_text(os.path.join(HERE, "hmsg.py")), dry)
+        m.write(f"{L['base']}/bin/hmsg_codex.py", read_text(os.path.join(HERE, "hmsg_codex.py")), dry)
         for p, text in L["shims"].items():
             m.write(p, text, dry)
             if not dry:

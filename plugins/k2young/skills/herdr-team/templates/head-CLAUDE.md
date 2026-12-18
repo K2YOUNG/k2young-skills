@@ -23,13 +23,25 @@ Workers work on their own machine's files: send them content or paths that exist
 - **Claude workers: SendMessage.** Send with SendMessage to the worker's name (check with ListAgents). Their
   replies arrive as messages in this chat; answer with SendMessage to the `from`.
 - **Other workers (agy, Copilot, Codex): hmsg**, the Herdr message relay. `./teamctl send W J T "task"` sends the
-  job; the relay delivers it when the worker is idle. They reply with `{hmsg} send {head} ...`; each reply
+  job; active Codex workers can also receive messages mid-turn. They reply with `{hmsg} send {head} ...`; each reply
   appears here as a line starting `[hmsg]`: read it with `{hmsg} read <id>`. `{hmsg} ls` lists every agent.
 - Every job uses one format; get the exact text with `./teamctl contract W J T "task"` (for a Claude, send that
   text with SendMessage). The worker writes its full result to a file on its machine and sends you one line,
   `DONE J/T: summary` or `QUESTION J/T: question`. Read the full result with `./teamctl result W J T`.
 - Waiting: `./teamctl wait` (until no worker is working) or `./teamctl wait W ...`. Messages interrupt you anyway.
   A worker's screen: `./teamctl read W`.
+
+### Efficient monitoring
+
+Read IDs already in one notice together with the configured hmsg read command. Use inbox or screen checks
+for recovery, stalled tasks and explicit requests. Skip replies to acknowledgments. Read results with
+`./teamctl result W J T --if-changed` for repeat checks. Omit the flag for a full read, including after
+context loss. Verify results against the source before reporting them.
+Use existing completion or failure notifications for long jobs. For a new long command, use hc run --bg
+with a verified parent and exit notices when available. Otherwise use a bounded local watcher for
+meaningful changes, failures and deadlines. Keep the monitoring interval inside the watcher. Preserve requested progress updates, acceptance
+replies, questions, errors and completion reports. Keep a recovery check if the watcher or relay goes quiet.
+Save verbose output to a file and inspect relevant excerpts first. Expand as needed for verification.
 
 ## Temporary workers (only when the team is overloaded)
 

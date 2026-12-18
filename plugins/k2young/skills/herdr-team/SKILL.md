@@ -11,9 +11,12 @@ session. The person talks only to the head; the head plans the work, starts the 
 (they become its children in Herdr), sends each a job, checks the results and answers. Workers reply in one
 line (`DONE j3/t1: …`) and leave the full result in a file the head reads.
 
-Messages: Claude ↔ Claude with Claude Code's own SendMessage; every other pair with **hmsg**. `hmsg send`
-writes to a local outbox; a hidden relay terminal on the hub collects outboxes through Herdr (`hc exec`) and
-types a one-line `[hmsg] New message…` notice into the recipient when it is idle.
+Claude pairs use SendMessage. Other pairs use hmsg. The relay saves each message in the recipient's inbox.
+Codex workers register their thread when sending READY. On supported local daemon connections, the relay
+passes only numeric IDs to an active turn. It waits up to 15 seconds plus polling for an hmsg read receipt.
+Idle workers and unread or unsupported deliveries get a short [hmsg] #N notice in Herdr. Approval dialogs
+defer delivery. Other tools receive their usual notice when idle. Tool activity and audit records can remain visible.
+Keep hmsg_codex.py beside hmsg.py when upgrading existing installations.
 
 Scripts (`scripts/`, Python 3.8+ standard library): `team_setup.py` (run by you, on the hub), `teamctl.py`
 (copied into the head's folder, run by the head), `hmsg.py` (installed on every machine of the team).
@@ -95,6 +98,15 @@ Running `apply` again updates the files and keeps the spaces, the ids and every 
   runs `./teamctl status` / `./teamctl up`, which also restarts the relay after a reboot.
 - If the head itself is gone: `team_setup.py start-head ~/team.json` (resumes its conversation in a new tab).
 - Health check: `team_setup.py status ~/team.json`.
+
+## Monitoring and repeat reads
+
+Use completion events for long jobs and check for missed updates if a signal is overdue. Keep full logs
+for debugging. Read IDs that arrived together with one command, for example hmsg read 41 42.
+For repeated checks, teamctl result W J T --if-changed compares SHA-256 digests within an identified
+Codex or Claude session. It prints the full result on a change or when the cache is unavailable.
+The ordinary result command always prints the full file. Message delivery and manual status checks
+keep their usual timing.
 
 ## Temporary workers
 

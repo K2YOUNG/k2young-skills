@@ -6,7 +6,7 @@ For agents:
   hmsg send <name> --file F   send the text of a file (long or multi-line text)
   hmsg send <name> -          send what is piped in
   hmsg ls                     every agent you can message, with machine, tool and status
-  hmsg read <id>              read a message you were told about
+  hmsg read <id> [id ...]     read one or more messages
   hmsg inbox                  messages delivered to you
   hmsg status                 is the relay up?
   hmsg log [N]                recent messages (full history on the hub)
@@ -16,7 +16,7 @@ Claude <-> Claude uses Claude Code's own messaging (SendMessage), not hmsg: hmsg
 How it works: `send` only writes a file into this machine's outbox, so it always succeeds. The relay runs
 on the hub (the always-on machine). It collects every machine's outbox through Herdr (`hc exec`), keeps
 each message in the hub's mailbox, copies it into the recipient machine's inbox, and types a fixed one-line
-notice into the recipient's terminal when the recipient is idle. Names are Herdr terminal names, matched
+notice when idle. Active Codex workers receive IDs through their local daemon with a compact fallback. Names are Herdr terminal names, matched
 regardless of case.
 
 Files live next to this script's folder (…/.hmsg): config.json, agents.json, outbox/, inbox/, and on the
@@ -127,6 +127,42 @@ def find(name, d=None):
     return [a for a in entries if a["name"].lower() == name.lower()]
 
 
+def codex_bindings():
+    bindings = jload(path("codex-threads.json"), {}) or {}
+    for file in glob.glob(path("outbox", ".threads", "*.json")):
+        entry = jload(file)
+        if entry and entry.get("thread") and entry.get("name"):
+            bindings[entry["thread"]] = entry["name"]
+    return bindings
+
+
+def bind_codex_thread():
+    # A shared daemon can inherit another terminal's environment. Register the
+    # worker on its initial READY and resolve the current terminal on each send.
+    thread = os.environ.get("CODEX_THREAD_ID")
+    if not thread:
+        return
+    name = codex_bindings().get(thread)
+    if not name and sys.argv[1:2] == ["send"]:
+        ready = re.fullmatch(r"READY ([a-z0-9_.-]+)", " ".join(sys.argv[3:]))
+        if ready:
+            name = ready.group(1)
+            try:
+                jsave(path("outbox", ".threads", name + ".json"), {"thread": thread, "name": name})
+            except OSError:
+                pass
+    if not name:
+        return
+    matches = [a for a in find(name) if a["machine"] == me_machine() and a["tool"] == "codex"]
+    if len(matches) == 1:
+        os.environ["HC_TERMINAL_ID"] = matches[0]["term"]
+    else:
+        os.environ.pop("HC_TERMINAL_ID", None)
+
+
+bind_codex_thread()
+
+
 def sender_entry(d=None):
     term = os.environ.get("HC_TERMINAL_ID")
     if not term:
@@ -183,7 +219,7 @@ def cmd_send(args):
     jsave(path("outbox", f"{msg['oid']}.json"), msg)
     relay = (d.get("hubs") or {}).get("relay") or 0
     late = "" if now() - relay < 120 else "  (the relay has not been seen for a while; it will be delivered when it is back)"
-    print(f"Queued for {to}. The relay delivers it within seconds when {to} is idle.{late}")
+    print(f"Queued for {to}.{late}")
 
 
 def cmd_ls(args):
@@ -210,13 +246,19 @@ def framed(m):
 
 
 def cmd_read(args):
-    if not args or not args[0].lstrip("#").isdigit():
-        die("Usage: hmsg read <id>")
-    i = int(args[0].lstrip("#"))
-    m = jload(path("inbox", f"{i}.json")) or jload(path("mail", f"{i}.json"))
-    if not m:
-        die(f"No message #{i} on this machine.")
-    print(framed(m))
+    """Read all IDs from a single notice in one command, preserving each receipt."""
+    if not args or any(not arg.lstrip("#").isdigit() for arg in args):
+        die("Usage: hmsg read <id> [id ...]")
+    missing = []
+    for i in dict.fromkeys(int(arg.lstrip("#")) for arg in args):
+        m = jload(path("inbox", f"{i}.json")) or jload(path("mail", f"{i}.json"))
+        if not m:
+            missing.append(str(i))
+            continue
+        print(framed(m))
+        record_read(m)
+    if missing:
+        die("No message on this machine for ID(s): " + ", ".join(missing))
 
 
 def cmd_inbox(args):
@@ -264,6 +306,47 @@ def op_ack(args):
     print("ok")
 
 
+def read_marker(message):
+    return path("outbox", ".reads", str(int(message["id"])) + ".json")
+
+
+def record_read(message):
+    # The worker sandbox already allows outbox writes. A receipt is advisory.
+    thread = os.environ.get("CODEX_THREAD_ID")
+    if thread and message.get("oid"):
+        try:
+            jsave(read_marker(message), [thread, message["oid"]])
+        except OSError:
+            pass
+
+
+def op_quiet(args):
+    """Runs on the recipient host. Only the relay supplies the numeric inbox references."""
+    request = unb64(payload(args))
+    messages = [jload(path("inbox", f"{int(i)}.json")) for i in request["ids"]]
+    name = request["name"]
+    if not messages or any(not m or m.get("to_name") != name or m.get("to_term") != request["term"]
+                           or m.get("to_machine") != me_machine() for m in messages):
+        print("fallback")
+        return
+    threads = [tid for tid, agent in codex_bindings().items() if agent == name]
+    if len(threads) != 1:
+        print("fallback")
+        return
+    thread = threads[0]
+    unread = [int(m["id"]) for m in messages if jload(read_marker(m)) != [thread, m.get("oid")]]
+    if request["inject"] and unread:
+        try:
+            from hmsg_codex import notify
+            if notify(thread, unread):
+                print("sent")
+                return
+        except Exception:
+            # An unavailable daemon must not stop delivery or mark the host offline.
+            pass
+    print(json.dumps(unread))
+
+
 def op_put(args):
     for m in unb64(payload(args)):
         jsave(path("inbox", f"{int(m['id'])}.json"), m)
@@ -275,7 +358,7 @@ def op_agents(args):
     print("ok")
 
 
-OPS = {"_drain": op_drain, "_ack": op_ack, "_put": op_put, "_agents": op_agents}
+OPS = {"_drain": op_drain, "_ack": op_ack, "_put": op_put, "_quiet": op_quiet, "_agents": op_agents}
 
 
 # ---------------------------------------------------------------- the relay (on the hub)
@@ -409,17 +492,57 @@ class Relay:
         return n
 
     # -- 3. route and deliver
-    def status_of(self, addr):
+    def send_notice(self, machine, addr, items, tool):
         code, out, _ = self.hc(["get", addr, "--json"], timeout=20)
-        if code != 0:
-            return "gone"
+        if code:
+            return None
         try:
-            t = json.loads(out)
-        except Exception:
-            return "gone"
-        if t.get("state") != "live":
-            return "gone"
-        return (t.get("status") or {}).get("state") or "unknown"
+            terminal = json.loads(out)
+        except ValueError:
+            return None
+        if terminal.get("state") != "live":
+            return None
+        status = terminal.get("status") or {}
+        state = status.get("state")
+        messages = [m for _, m in items]
+        if status.get("app") != "codex":
+            if state not in ("idle", "done"):
+                return None
+            return self.hc(["send", addr, self.notice(machine, messages, tool)])[0]
+        if state not in ("working", "idle", "done"):
+            return None
+
+        first = messages[0]
+        if terminal.get("name") and terminal["name"] != first["to_name"]:
+            return None
+        ids = [int(m["id"]) for m in messages]
+        deadline = first.get("quiet_until", 0)
+        if deadline or state == "working":
+            request = {"name": first["to_name"], "term": first["to_term"],
+                       "ids": ids, "inject": not deadline}
+            code, result = self.op(machine, "_quiet", b64(request))
+            if not code and result == "sent":
+                # Keep the batch pending until the worker runs hmsg read. A turn can
+                # finish before the next model request sees the injected context.
+                deadline = now() + 15
+                for filename, message in items:
+                    message["quiet_until"] = deadline
+                    jsave(filename, message)
+                return None
+            if not code and result.startswith("["):
+                unread = json.loads(result)
+                ids = [i for i in ids if i in unread]
+                if not ids:
+                    return 0
+                if state == "working" and now() < deadline:
+                    return None
+
+        text = "[hmsg] " + " ".join(f"#{i}" for i in ids)
+        if state == "working":
+            # Herdr rechecks the state before pressing Enter. Never force past a dialog.
+            code, _, _ = self.hc(["send", "--if", "working", addr, text])
+            return 0 if code == 0 else None
+        return self.hc(["send", addr, text])[0]
 
     def notice(self, machine, msgs, tool=""):
         ids = ", ".join(f"#{m['id']} from {m['from'].get('name')}" for m in msgs)
@@ -463,13 +586,13 @@ class Relay:
                     continue
                 m["state"] = "placed"
                 jsave(f, m)
-            pending.setdefault((t["machine"], t["addr"], t.get("tool", "")), []).append((f, m))
-        for (machine, addr, tool), items in pending.items():
+            pending.setdefault((t["machine"], t["addr"], t.get("tool", ""), m.get("quiet_until")), []).append((f, m))
+        for (machine, addr, tool, _deadline), items in pending.items():
             if now() - self.last_notice.get(addr, 0) < NOTICE_GAP_S and all(m.get("tries") for _, m in items):
                 continue
-            if self.status_of(addr) not in ("idle", "done"):
+            code = self.send_notice(machine, addr, items, tool)
+            if code is None:
                 continue
-            code, _, _ = self.hc(["send", addr, self.notice(machine, [m for _, m in items], tool)])
             self.last_notice[addr] = now()
             for f, m in items:
                 m["tries"] = m.get("tries", 0) + 1

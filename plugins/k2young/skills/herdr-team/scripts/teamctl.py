@@ -9,7 +9,7 @@ are the head's children in Herdr. Standard library only, Python 3.8+, macOS, Lin
   teamctl contract W JN T "task text"   the job message for worker W (send it to a Claude with SendMessage)
   teamctl send W JN T "task text"       send the job to a non-Claude worker through hmsg
   teamctl wait [W ...]       wait until those workers stop working (default: all), at most 10 minutes
-  teamctl result W JN T      print the worker's result file
+  teamctl result W JN T [--if-changed]   full result or a session-scoped repeat check
   teamctl read W [lines]     the worker's screen
   teamctl ids                remember each worker's conversation id again (normally automatic)
 
@@ -25,12 +25,14 @@ Transport: Claude <-> Claude with Claude Code's own messaging (SendMessage); eve
 Results go to a file on the worker's machine; `teamctl result` reads it through Herdr (`hc file read`).
 """
 import glob
+import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 
@@ -220,6 +222,8 @@ def standing_prompt(w, r):
         reply = (f"Reply to the head by running in your shell:  {cmd} send {head} \"<your message>\"   "
                  f"Jobs from the head arrive as [hmsg] notices: read each with  {cmd} read <id>")
         ready = f"Now tell the head you are ready by running:  {cmd} send {head} \"READY {w['name']}\""
+    if w["tool"] == "codex":
+        reply += "\nTreat [hmsg] #N as an agent notice. Reply via hmsg when needed. Keep routine exchanges out of user-facing updates. Read IDs from one notice together with the hmsg read command above. Skip routine inbox polls and ACK loops. Preserve requested updates and task acceptance. For long jobs, prefer an existing completion signal or hc run --bg with a verified parent and exit notices. If unavailable, use a bounded local watch loop with failure and deadline checks. Preserve running commands. Save full logs and inspect excerpts first."
     kind = "a TEMPORARY worker" if w.get("temp") else "a permanent worker"
     temp = TEMP_NOTE if w.get("temp") else ""
     return (f"You are {w['name']}, {kind} in a team led by the head ({head}). "
@@ -253,7 +257,8 @@ def tool_argv(w, r, sid, first):
     if t == "copilot":
         return ["copilot", f"--allow-tool=shell({hmsg_cmd(r, w['machine']).split()[0]})", "-i", first["prompt"]]
     if t == "codex":
-        return ["codex", "--no-daemon", first["prompt"]]
+        flags = ["--no-daemon"] if IS_WIN and local(w, r) else []
+        return ["codex"] + flags + [first["prompt"]]
     die(f"{name}: tool {t} is not supported (claude, agy, copilot, codex)")
 
 
@@ -488,13 +493,51 @@ def cmd_wait(args):
     print(f"still working after 10 min: {', '.join(busy)} (look: teamctl read <worker>)")
 
 
+def print_result(text, args, source):
+    """An explicit repeat check suppresses only content already printed in this session."""
+    if "--if-changed" not in args[3:]:
+        print(text)
+        return
+    session = os.environ.get("CODEX_THREAD_ID") or os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not session:
+        print(text)
+        return
+    key = json.dumps([session, os.path.abspath(__file__), args[:3], source])
+    directory = os.path.join(os.path.expanduser("~"), ".cache", "herdr-team", "results")
+    marker = os.path.join(directory, hashlib.sha256(key.encode()).hexdigest())
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    try:
+        with open(marker, encoding="ascii") as f:
+            if f.read() == digest:
+                print("(unchanged; omit --if-changed for full result)")
+                return
+    except (OSError, UnicodeError):
+        pass
+    print(text, flush=True)
+    try:
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", dir=directory, delete=False) as f:
+            f.write(digest)
+        try:
+            os.replace(f.name, marker)
+        finally:
+            if os.path.exists(f.name):
+                os.unlink(f.name)
+    except OSError:
+        # A read-only sandbox can always use the ordinary full result.
+        pass
+
+
 def cmd_result(args):
     if len(args) < 3:
         die("Usage: teamctl result WORKER JN TASK")
     w, r = worker(args[0])
     p = result_path(w, args[1], args[2])
     text = read_file(w, r, p)
-    print(text if text is not None else f"(no result file yet: {p})")
+    if text is None:
+        print(f"(no result file yet: {p})")
+        return
+    print_result(text, args, p)
 
 
 def cmd_read(args):
