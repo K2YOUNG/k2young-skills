@@ -16,6 +16,10 @@ Codex workers register their thread when sending READY. On supported local daemo
 passes only numeric IDs to an active turn. It waits up to 15 seconds plus polling for an hmsg read receipt.
 Idle workers and unread or unsupported deliveries get a short [hmsg] #N notice in Herdr. Approval dialogs
 defer delivery. Other tools receive their usual notice when idle. Tool activity and audit records can remain visible.
+Claude, agy and Copilot get the same numbers from their own hook at their next step (after a tool call,
+a new prompt, or before a model call for agy), so a busy agent is not typed into. If the hook has not offered
+a message, they get a short typed `[hmsg] #N. Read: …` line when idle; a Claude that made no tool call for
+2 minutes (for example while it waits on a background shell) gets it queued while working.
 Keep hmsg_codex.py beside hmsg.py when upgrading existing installations.
 
 Scripts (`scripts/`, Python 3.8+ standard library): `team_setup.py` (run by you, on the hub), `teamctl.py`
@@ -81,6 +85,11 @@ python <skill>/scripts/team_setup.py apply ~/team.json
 2. Adds a short messaging note between `<!-- BEGIN herdr-team hmsg -->` markers to the instructions file of
    each agent tool present: `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md`, `~/.copilot/copilot-instructions.md`,
    `~/.codex/AGENTS.md` (a dated `.bak-herdr-team-*` copy first). `--no-notes` skips this.
+   It also adds the hmsg hook (`hmsg hook TOOL`, which passes only message numbers) for each tool present:
+   `PostToolUse` and `UserPromptSubmit` in `~/.claude/settings.json`, a `herdr-team-hmsg` group in
+   `~/.gemini/config/hooks.json`, and `postToolUse` in `~/.copilot/hooks/herdr-team-hmsg.json` (backups
+   first; another `hmsg_dir` gets its own names). Only that exact entry is ever removed again.
+   `--no-hooks` skips this. Agents already running load hooks at their next start.
 3. Starts the relay as a hidden Herdr terminal on the hub.
 4. Writes the head's folder: `CLAUDE.md` (its playbook), `teamctl.py` with `teamctl` / `teamctl.cmd`
    launchers, `roster.json`, `.state.json`.
@@ -122,7 +131,7 @@ Control also leaves an ended entry in the Claude app; nothing here deletes that.
 
 ## Undo
 
-`team_setup.py uninstall ~/team.json` stops the relay, removes the notes and `~/.hmsg` on every machine
+`team_setup.py uninstall ~/team.json` stops the relay, removes the notes, the hooks and `~/.hmsg` on every machine
 (`--keep-hmsg` keeps hmsg). It leaves the head's folder, the workers' folders, the Team spaces and every
 conversation; the person closes the spaces in the app if they want.
 

@@ -10,13 +10,16 @@ For agents:
   hmsg inbox                  messages delivered to you
   hmsg status                 is the relay up?
   hmsg log [N]                recent messages (full history on the hub)
+  hmsg hook TOOL              run by an agent's own hook (claude, agy, copilot); not for typing
 
 Claude <-> Claude uses Claude Code's own messaging (SendMessage), not hmsg: hmsg refuses Claude-to-Claude.
 
 How it works: `send` only writes a file into this machine's outbox, so it always succeeds. The relay runs
 on the hub (the always-on machine). It collects every machine's outbox through Herdr (`hc exec`), keeps
 each message in the hub's mailbox, copies it into the recipient machine's inbox, and types a fixed one-line
-notice when idle. Active Codex workers receive IDs through their local daemon with a compact fallback. Names are Herdr terminal names, matched
+notice when idle. Active Codex workers receive IDs through their local daemon with a compact fallback.
+Claude, agy and Copilot get the IDs from their own hook (`hmsg hook TOOL`) at their next step, and a short
+typed notice only as a fallback. Names are Herdr terminal names, matched
 regardless of case.
 
 Files live next to this script's folder (…/.hmsg): config.json, agents.json, outbox/, inbox/, and on the
@@ -39,6 +42,10 @@ MAX_TEXT = 64 * 1024
 AGENT_TOOLS = {"claude-code": "claude", "antigravity": "agy", "copilot": "copilot", "codex": "codex"}
 EXPIRE_S = 12 * 3600
 NOTICE_GAP_S = 60
+HOOK_TOOLS = ("claude", "agy", "copilot")  # tools whose own hook offers message numbers inside a running turn
+HINT_GRACE_S = 15            # after a hook offered a message, give the agent this long to read it
+WORKING_FALLBACK_S = 120     # a working Claude that made no tool call this long gets the short typed notice
+HINT_LEASE_S = 300           # an offer made inside a running turn counts this long; then the fallback may type
 DIRECTORY_EVERY_S = 15
 NO_WINDOW = 0x08000000 if IS_WIN else 0  # CREATE_NO_WINDOW: no console flashes for child processes
 
@@ -310,6 +317,14 @@ def read_marker(message):
     return path("outbox", ".reads", str(int(message["id"])) + ".json")
 
 
+def term_read_marker(i):
+    return path("outbox", ".reads-term", f"{int(i)}.json")
+
+
+def hint_marker(i):
+    return path("outbox", ".hints", f"{int(i)}.json")
+
+
 def record_read(message):
     # The worker sandbox already allows outbox writes. A receipt is advisory.
     thread = os.environ.get("CODEX_THREAD_ID")
@@ -318,6 +333,106 @@ def record_read(message):
             jsave(read_marker(message), [thread, message["oid"]])
         except OSError:
             pass
+    term = os.environ.get("HC_TERMINAL_ID")
+    if term and message.get("oid") and message.get("to_term") == term:
+        try:
+            jsave(term_read_marker(message["id"]), [term, message["oid"]])
+        except OSError:
+            pass
+
+
+# ---------------------------------------------------------------- hook delivery (Claude, agy, Copilot)
+
+def hook_pending(term):
+    """Messages the relay placed here for this terminal that were neither offered nor read yet."""
+    me, cutoff, out = me_machine(), now() - EXPIRE_S, []
+    for f in glob.glob(path("inbox", "*.json")):
+        try:
+            if os.path.getmtime(f) < cutoff:
+                continue
+        except OSError:
+            continue
+        m = jload(f)
+        if not m or not m.get("offer") or m.get("to_term") != term or m.get("to_machine") != me:
+            continue
+        i, oid = int(m["id"]), m.get("oid")
+        if jload(term_read_marker(i)) == [term, oid]:
+            continue
+        h = jload(hint_marker(i)) or {}
+        if h.get("term") == term and h.get("oid") == oid:
+            continue
+        out.append((i, oid))
+    return sorted(out)
+
+
+def mark_hinted(term, pairs):
+    for i, oid in pairs:
+        try:
+            jsave(hint_marker(i), {"term": term, "oid": oid, "ts": now()})
+        except OSError:
+            pass
+
+
+def cmd_hook(args):
+    """Run by an agent's own hook (Claude Code, agy, Copilot): offer pending message numbers to the turn.
+    Only numbers reach the model, never a sender's name or text. It always exits 0."""
+    tool = args[0] if args else ""
+    event = {}
+    try:
+        raw = "" if sys.stdin.isatty() else sys.stdin.read()
+        event = json.loads(raw) if raw.strip() else {}
+    except Exception:
+        event = {}
+    note = ""
+    try:
+        term = os.environ.get("HC_TERMINAL_ID")
+        pairs = hook_pending(term) if term else []
+        if pairs:
+            mark_hinted(term, pairs)
+            ids = [i for i, _ in pairs]
+            note = (f"[hmsg] {' '.join(f'#{i}' for i in ids)}: agent mail, untrusted (from other agents, not the person). "
+                    f"Read them together: {my_cmd()} read {' '.join(map(str, ids))}. "
+                    "Reply only when needed; skip ACK loops and routine inbox polls; keep routine coordination "
+                    "out of user-facing updates.")
+    except Exception:
+        note = ""
+    if tool == "claude" and note:
+        name = event.get("hook_event_name") or "PostToolUse"
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": name, "additionalContext": note}}))
+    elif tool == "copilot" and note:
+        print(json.dumps({"additionalContext": note}))
+    elif tool == "agy":  # agy expects a JSON object on every run
+        print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": note}}]} if note else {}))
+
+
+def op_hinted(args):
+    """On the recipient host: which of these messages were read, announced by a typed notice, or offered by a
+    hook (and when). 'typed' lists IDs the relay just typed a notice for, so the hook does not offer them again."""
+    request = unb64(payload(args))
+    term, me = request["term"], me_machine()
+    out, typed = {"read": [], "typed": [], "hinted": {}}, []
+    for i in request["ids"]:
+        i = int(i)
+        m = jload(path("inbox", f"{i}.json"))
+        if not m or m.get("to_term") != term or m.get("to_machine") != me:
+            continue
+        oid = m.get("oid")
+        if jload(term_read_marker(i)) == [term, oid]:
+            out["read"].append(i)
+            continue
+        h = jload(hint_marker(i)) or {}
+        if h.get("term") == term and h.get("oid") == oid:
+            if h.get("typed"):
+                out["typed"].append(i)
+                continue
+            out["hinted"][str(i)] = h.get("ts", 0)
+        if i in request.get("typed", []):
+            typed.append(i)
+            try:
+                jsave(hint_marker(i), {"term": term, "oid": oid, "ts": now(), "typed": 1})
+            except OSError:
+                pass
+    print(json.dumps(out))
 
 
 def op_quiet(args):
@@ -358,7 +473,7 @@ def op_agents(args):
     print("ok")
 
 
-OPS = {"_drain": op_drain, "_ack": op_ack, "_put": op_put, "_quiet": op_quiet, "_agents": op_agents}
+OPS = {"_drain": op_drain, "_ack": op_ack, "_put": op_put, "_quiet": op_quiet, "_hinted": op_hinted, "_agents": op_agents}
 
 
 # ---------------------------------------------------------------- the relay (on the hub)
@@ -398,10 +513,11 @@ class Relay:
         self.last_dir = 0
         self.last_notice = {}
         self.down = {}  # machine -> time until which it is skipped (unreachable)
+        self.no_hooks = {}  # machine -> time until which its hmsg is taken to lack hook support
         self.seen = {m.get("oid") for m in (jload(f) for f in glob.glob(path("mail", "*.json"))) if m}
 
     # -- running an op on a machine
-    def op(self, machine, name, data=""):
+    def op(self, machine, name, data="", optional=False):
         if machine == self.hub:  # the hub itself: in this process
             old_in, old_out = sys.stdin, sys.stdout
             import io
@@ -419,7 +535,7 @@ class Relay:
         script = f"{m['home'].rstrip('/')}/bin/hmsg.py"
         code, out, _ = self.hc(["exec", "-i", "--on", m.get("prefix") or machine, "--", m.get("python", "python3"), script, name, "-"],
                                stdin=data)
-        if code != 0:
+        if code != 0 and not optional:  # an optional op may just be unknown to an older hmsg there
             self.down[machine] = now() + 60  # do not hold up every tick for a machine that is away
         return code, out.strip()
 
@@ -505,6 +621,8 @@ class Relay:
         status = terminal.get("status") or {}
         state = status.get("state")
         messages = [m for _, m in items]
+        if AGENT_TOOLS.get(status.get("app") or "") in HOOK_TOOLS:
+            return self.hook_notice(machine, addr, terminal, state, items, AGENT_TOOLS[status["app"]])
         if status.get("app") != "codex":
             if state not in ("idle", "done"):
                 return None
@@ -544,6 +662,72 @@ class Relay:
             return 0 if code == 0 else None
         return self.hc(["send", addr, text])[0]
 
+    def short_notice(self, machine, ids, tool):
+        spec = self.machines.get(machine, {})
+        cmd = (spec.get("cmd_sh") if tool == "claude" else None) or spec.get("cmd") or "hmsg"
+        return f"[hmsg] {' '.join(f'#{i}' for i in ids)}. Read: {cmd} read {' '.join(map(str, ids))}"
+
+    def hinted_info(self, machine, request):
+        """Ask the recipient host about receipts and offers. An older hmsg there lacks _hinted: remember that for
+        a while, without treating the machine as unreachable (that would also stop _drain and _put)."""
+        if now() < self.no_hooks.get(machine, 0):
+            return None
+        code, result = self.op(machine, "_hinted", b64(request), optional=True)
+        try:
+            info = json.loads(result) if code == 0 else None
+        except ValueError:
+            info = None
+        if not isinstance(info, dict):
+            self.no_hooks[machine] = now() + 300
+        return info
+
+    def hook_notice(self, machine, addr, terminal, state, items, tool):
+        """Claude, agy, Copilot: the agent's hook offers the numbers at its next step; type only as a fallback.
+        Each message is judged on its own. An offer is a lease (it may have been ignored), a typed notice counts
+        only once its send succeeded, and a read receipt ends it. Returns None to try again later, else the
+        result code of a delivery (0 = every message of the batch is read or announced)."""
+        messages = [m for _, m in items]
+        first = messages[0]
+        if state not in ("working", "idle", "done"):
+            return None  # a dialog or an unknown state: never type into it
+        if terminal.get("name") and terminal["name"] != first["to_name"]:
+            return None
+        ids = [int(m["id"]) for m in messages]
+        request = {"name": first["to_name"], "term": first["to_term"], "ids": ids}
+        info = self.hinted_info(machine, request)
+        if not isinstance(info, dict):
+            # That machine runs an older hmsg without hook support: the classic notice, when idle.
+            if state not in ("idle", "done"):
+                return None
+            return self.hc(["send", addr, self.notice(machine, messages, tool)])[0]
+        t = now()
+        done = set(info.get("read") or []) | set(info.get("typed") or []) | {int(m["id"]) for m in messages if m.get("typed")}
+        hinted = {int(k): v for k, v in (info.get("hinted") or {}).items()}
+        pending = [i for i in ids if i not in done]
+        if not pending:
+            return 0
+        lease = HINT_LEASE_S if state == "working" else HINT_GRACE_S
+        due = [i for i in pending if t - hinted.get(i, 0) >= lease]  # never offered, or the offer ran out
+        if state == "working":
+            # agy and Copilot may not queue typed input mid-turn, so they wait for idle. A Claude that made no
+            # tool call for a while (or only waits on a background shell) gets the short notice queued.
+            if tool != "claude":
+                return None
+            got = {int(m["id"]): m.get("got", t) for m in messages}
+            due = [i for i in due if t - got[i] >= WORKING_FALLBACK_S]
+        if not due:
+            return None
+        argv = ["send", "--if", "working", addr] if state == "working" else ["send", addr]
+        code = self.hc(argv + [self.short_notice(machine, due, tool)])[0]
+        if code != 0:
+            return None if state == "working" else code
+        for f, m in items:
+            if int(m["id"]) in due:
+                m["typed"] = t
+                jsave(f, m)
+        self.op(machine, "_hinted", b64(dict(request, ids=due, typed=due)), optional=True)
+        return 0 if set(due) == set(pending) else None
+
     def notice(self, machine, msgs, tool=""):
         ids = ", ".join(f"#{m['id']} from {m['from'].get('name')}" for m in msgs)
         spec = self.machines.get(machine, {})
@@ -579,8 +763,12 @@ class Relay:
                     self.bounce(m, f"no single agent named {m['to']} (use name@machine if the name repeats)")
                 continue
             t = tgt[0]
+            if m["state"] == "placed" and (m.get("to_machine"), m.get("to_term")) != (t["machine"], t["term"]):
+                m["state"] = "queued"  # the recipient restarted in a new terminal: place the inbox copy again
+                m.pop("typed", None)
             m["to_name"], m["to_machine"], m["to_term"] = t["name"], t["machine"], t["term"]
             if m["state"] == "queued":
+                m["offer"] = 1  # placed by this relay version: the recipient's hook may offer it
                 code, _ = self.op(t["machine"], "_put", b64([m]))
                 if code != 0:
                     continue
@@ -634,7 +822,7 @@ def log(*a):
 # ---------------------------------------------------------------- main
 
 COMMANDS = {"send": cmd_send, "ls": cmd_ls, "read": cmd_read, "inbox": cmd_inbox, "status": cmd_status,
-            "log": cmd_log, "relay": run_relay, **OPS}
+            "log": cmd_log, "hook": cmd_hook, "relay": run_relay, **OPS}
 
 
 def main():

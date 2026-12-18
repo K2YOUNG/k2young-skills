@@ -5,14 +5,17 @@ core runs and where the head will live. Standard library only, Python 3.8+, macO
 
   team_setup.py doctor                 what is installed here and on the machines Herdr reaches
   team_setup.py example                print an example team plan (team.json)
-  team_setup.py apply team.json        install hmsg, the notes for each agent, the relay and the head [--dry-run]
+  team_setup.py apply team.json        install hmsg, the notes and hooks for each agent, the relay and the head
+                                       [--dry-run] [--no-notes] [--no-hooks]
   team_setup.py status [team.json]     relay, directory and team status
   team_setup.py start-head team.json   start (or resume) the head again in its Team space
   team_setup.py uninstall team.json    remove hmsg, the notes and the relay [--keep-hmsg]; the head's folder stays
 """
 import datetime
+import hashlib
 import json
 import re
+import shlex
 import os
 import shutil
 import subprocess
@@ -28,6 +31,8 @@ TOOLS = ("claude", "agy", "copilot", "codex")
 NOTE_FILES = {"claude": ".claude/CLAUDE.md", "agy": ".gemini/GEMINI.md",
               "copilot": ".copilot/copilot-instructions.md", "codex": ".codex/AGENTS.md"}
 BEGIN, END = "<!-- BEGIN herdr-team hmsg -->", "<!-- END herdr-team hmsg -->"
+# Hooks that let Claude Code, agy and Copilot see "[hmsg] #N" inside a running turn instead of a typed notice.
+HOOK_FILES = {"claude": ".claude/settings.json", "agy": ".gemini/config/hooks.json"}
 STAMP = datetime.date.today().strftime("%Y%m%d")
 START_TASK = ("Start your team: run ./teamctl status, then ./teamctl up if any worker is gone, and tell me in two lines "
               "who is on the team and whether any worker is waiting for me (for example at a folder-trust question).")
@@ -335,6 +340,101 @@ def put_block(m, rel, block, dry):
     say(f"    note added to {p}")
 
 
+def hook_tag(base):
+    """A name per hmsg folder, so two installs (hmsg_dir) never touch each other's agy group or Copilot file."""
+    folder = os.path.basename(base.rstrip("/")) or ".hmsg"
+    if folder == ".hmsg":
+        return "herdr-team-hmsg"
+    slug = re.sub(r"[^a-z0-9]+", "-", folder.lower()).strip("-") or "x"
+    return f"herdr-team-hmsg-{slug}-{hashlib.sha1(folder.encode('utf-8')).hexdigest()[:8]}"  # distinct per exact name
+
+
+def hook_commands(m, L):
+    """The exact hook commands for this install: found again by equality on uninstall or the next apply."""
+    if m.windows:  # Claude Code and agy hooks run in Git Bash there; Copilot also gets a PowerShell form
+        q = lambda x: f'"{x}"' if " " in x else x
+    else:
+        q = shlex.quote
+    sh = lambda tool: f"{q(L['cmd_sh'])} hook {tool}"
+    ps = "& '" + L["cmd"].replace("'", "''") + "' hook copilot"
+    return {"claude": sh("claude"), "agy": sh("agy") if not m.windows else f"{q(L['cmd'])} hook agy",
+            "copilot_bash": sh("copilot"), "copilot_ps": ps}
+
+
+def edit_json(m, rel, change, dry):
+    """Read a JSON file on machine m, apply change(obj) -> obj or None (delete), back it up once, write it."""
+    p = m.home(rel)
+    old = m.read(p)
+    try:
+        obj = json.loads(old) if old and old.strip() else {}
+    except ValueError:
+        say(f"    {p} is not plain JSON; hooks not changed there (add them by hand, see SKILL.md)")
+        return
+    before = json.loads(json.dumps(obj))  # change() edits in place: keep a copy to see whether anything changed
+    new = change(obj)
+    if (new is None and old is None) or new == before and old is not None:
+        return
+    text = None if new is None else json.dumps(new, indent=2) + "\n"
+    if new is not None and old is not None and not dry and m.read(p + f".bak-herdr-team-{STAMP}") is None:
+        m.write(p + f".bak-herdr-team-{STAMP}", old)  # deleting a file of our own needs no backup
+    if new is None:
+        if not dry:
+            m.exec([m.facts()["python"], "-c", "import os,sys;os.remove(sys.argv[1])", p])
+        say(f"    hook removed: {p}")
+    else:
+        m.write(p, text, dry)
+        say(f"    hook {'set in' if old is not None else 'added:'} {p}")
+
+
+def put_hooks(m, L, dry, remove=False):
+    """Add (or remove) the hmsg hook for each agent tool on m. Only our own entry is touched: a sibling hook in
+    the same Claude group, other agy groups and other Copilot files stay as they are."""
+    f = m.facts()
+    present = lambda t: f["tools"].get(t) or f["dirs"].get(t)
+    cmds, tag = hook_commands(m, L), hook_tag(L["base"])
+    if (remove or present("claude")) and (not remove or m.read(m.home(HOOK_FILES["claude"])) is not None):
+        def claude(obj):
+            hooks = obj.setdefault("hooks", {})
+            for ev in ("PostToolUse", "UserPromptSubmit"):
+                groups = []
+                for g in hooks.get(ev, []):
+                    kept = [h for h in g.get("hooks", []) if h.get("command") != cmds["claude"]]
+                    if kept or not g.get("hooks"):
+                        groups.append(dict(g, hooks=kept) if kept != g.get("hooks") else g)
+                if not remove:
+                    groups.append({"hooks": [{"type": "command", "command": cmds["claude"], "timeout": 10}]})
+                if groups:
+                    hooks[ev] = groups
+                else:
+                    hooks.pop(ev, None)
+            if not hooks:
+                obj.pop("hooks", None)
+            return obj
+        edit_json(m, HOOK_FILES["claude"], claude, dry)
+    if (remove or present("agy")) and (not remove or m.read(m.home(HOOK_FILES["agy"])) is not None):
+        def agy(obj):
+            owned = lambda g: g == {"PreInvocation": [{"command": cmds["agy"], "timeout": 10, "type": "command"}]}
+            if tag in obj and not owned(obj[tag]):
+                say(f"    {HOOK_FILES['agy']}: group {tag} holds another command; left alone")
+                return obj
+            obj.pop(tag, None)
+            if not remove:
+                obj[tag] = {"PreInvocation": [{"command": cmds["agy"], "timeout": 10, "type": "command"}]}
+            return obj
+        edit_json(m, HOOK_FILES["agy"], agy, dry)
+    rel = f".copilot/hooks/{tag}.json"
+    if (remove or present("copilot")) and (not remove or m.read(m.home(rel)) is not None):
+        # Copilot discards userPromptSubmitted output, so only postToolUse can add context.
+        spec = {"type": "command", "bash": cmds["copilot_bash"], "powershell": cmds["copilot_ps"], "timeoutSec": 10}
+        doc = {"version": 1, "hooks": {"postToolUse": [spec]}}
+        def copilot(obj):
+            if obj and obj != doc:  # the file must be exactly what we write, or it is not ours
+                say(f"    {rel} is not the file herdr-team wrote; left alone")
+                return obj
+            return None if remove else doc
+        edit_json(m, rel, copilot, dry)
+
+
 def strip_block(m, rel):
     p = m.home(rel)
     text = m.read(p)
@@ -360,8 +460,8 @@ def head_argv(plan, sid, resume):
 
 def cmd_apply(args):
     if not args:
-        die("Usage: team_setup.py apply team.json [--dry-run] [--no-notes]")
-    dry, no_notes = "--dry-run" in args, "--no-notes" in args
+        die("Usage: team_setup.py apply team.json [--dry-run] [--no-notes] [--no-hooks]")
+    dry, no_notes, no_hooks = "--dry-run" in args, "--no-notes" in args, "--no-hooks" in args
     plan, ms = load_plan(args[0])
     hub = ms[plan["hub"]]
     if not hub.local:
@@ -414,6 +514,11 @@ def cmd_apply(args):
                 tpl = "block-claude.md" if tool == "claude" else "block-agent.md"
                 cmd = lay[n]["cmd_sh"] if tool == "claude" else lay[n]["cmd"]  # Claude runs Git Bash on Windows
                 put_block(m, rel, read_text(os.path.join(SKILL, "templates", tpl)).replace("{hmsg}", cmd), dry)
+
+    # 2b. the hook that shows "[hmsg] #N" inside a running Claude, agy or Copilot turn
+    if not no_hooks:
+        for n in sorted(used):
+            put_hooks(ms[n], lay[n], dry)
 
     # 3. the relay, hidden, on the hub
     relay = plan.get("relay_name", "hmsg-relay")
@@ -544,6 +649,10 @@ def cmd_uninstall(args):
         m = ms[n]
         for rel in NOTE_FILES.values():
             strip_block(m, rel)
+        base = m.home(folder)
+        spec = (hub_cfg.get("machines") or {}).get(n, {})
+        lay_n = {"base": base, "cmd": spec.get("cmd", f"{base}/bin/hmsg"), "cmd_sh": spec.get("cmd_sh", f"{base}/bin/hmsg")}
+        put_hooks(m, lay_n, False, remove=True)
         if "--keep-hmsg" in args:
             continue
         for p in (hub_cfg.get("installed_shims") or {}).get(n, []):
