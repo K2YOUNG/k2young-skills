@@ -208,7 +208,21 @@ class TeamctlTest(unittest.TestCase):
         a = {"name": "agy-pc-1", "tool": "agy", "machine": "pc", "dir": "/w"}
         self.assertEqual(teamctl.tool_argv(a, self.R, "abc", None), ["agy", "--conversation=abc"])
         x = {"name": "codex-pc-1", "tool": "codex", "machine": "pc", "dir": "/w"}
-        self.assertEqual(teamctl.tool_argv(x, self.R, None, first)[:2], ["codex", "--no-daemon"])
+        # Since 2.2.1 Codex workers share the local daemon (mid-turn hmsg delivery); only a local Windows worker
+        # still gets --no-daemon.
+        expect = ["codex", "--no-daemon"] if teamctl.IS_WIN and teamctl.local(x, self.R) else ["codex"]
+        self.assertEqual(teamctl.tool_argv(x, self.R, None, first)[:len(expect)], expect)
+        self.assertNotIn("--no-daemon", teamctl.tool_argv(x, self.R, None, first)[1:2] if not teamctl.IS_WIN else [])
+
+    def test_lean_messaging_rules(self):
+        c = {"name": "claude-pc-1", "tool": "claude", "machine": "pc", "dir": "/w"}
+        text = teamctl.contract(c, self.R, "j1", "t1", "do it")
+        self.assertIn("/w/.team/claude-pc-1.prompt.md", text)  # usable after the conversation was cleared
+        self.assertIn("no acknowledgment or routine progress", text)
+        rules = teamctl.standing_prompt(c, self.R)
+        self.assertIn("No acknowledgments, thanks or routine progress", rules)
+        self.assertNotIn("Earlier jobs are context", rules)
+        self.assertEqual(teamctl.CLEAR["codex"], "/new")
 
     def test_first_prompt_is_one_line(self):
         w = {"name": "agy-pc-1", "tool": "agy", "machine": "pc", "dir": "/w"}

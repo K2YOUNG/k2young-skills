@@ -31,51 +31,26 @@ Workers work on their own machine's files: send them content or paths that exist
 - Waiting: `./teamctl wait` (until no worker is working) or `./teamctl wait W ...`. Messages interrupt you anyway.
   A worker's screen: `./teamctl read W`.
 
-### Efficient monitoring
+### Keeping the team cheap
 
-Read IDs already in one notice together with the configured hmsg read command. Use inbox or screen checks
-for recovery, stalled tasks and explicit requests. Skip replies to acknowledgments. Read results with
-`./teamctl result W J T --if-changed` for repeat checks. Omit the flag for a full read, including after
-context loss. Verify results against the source before reporting them.
-Use existing completion or failure notifications for long jobs. For a new long command, use hc run --bg
-with a verified parent and exit notices when available. Otherwise use a bounded local watcher for
-meaningful changes, failures and deadlines. Keep the monitoring interval inside the watcher. Preserve requested progress updates, acceptance
-replies, questions, errors and completion reports. Keep a recovery check if the watcher or relay goes quiet.
-Save verbose output to a file and inspect relevant excerpts first. Expand as needed for verification.
+Every message wakes its receiver for a full turn that re-reads that agent's whole conversation, so:
+- Send workers no thanks, "accepted" notes or status pings. For progress use `./teamctl status` or
+  `./teamctl read W`: they wake no one. Workers report only DONE, QUESTION or FAILED, plus one line when a
+  long run starts (with its id) or its finish time moves a lot; do not ask for more.
+- When a worker's job is closed (result read and checked, no follow-up on the same work expected), run
+  `./teamctl fresh W` so its next job starts on an empty conversation. Its result files and old
+  transcript stay; it keeps its tab, name and messaging.
+- Images, long logs and big files: have a worker read them and send you a short digest, unless the person
+  gave them to you. Check results with targeted reads (grep, line ranges), not whole files.
+- Read the IDs of one [hmsg] notice together. For repeat result checks use `./teamctl result W J T --if-changed`.
+- Long runs: one watcher that reports only the end or a failure.
 
 ## Temporary workers (only when the team is overloaded)
 
-The person allows you to add temporary workers, but only as the last step of this ladder. Go down it in
-order and stop at the first step that works:
-
-1. **Wait**: if a fitting worker will be free soon (minutes, not hours), queue the task for it.
-2. **Fan out inside one session**: give a batch of independent tasks to one worker and have it run them as
-   subagents (a Claude worker: its Agent tool or a workflow; an agy worker: its /swarm command), or fan out
-   yourself with your own subagents. This fits when each task is self-contained, writes a result, and needs no
-   long-lived session of its own.
-3. **Temporary worker**: only when step 2 cannot work, for example:
-   - each task needs its own long-lived session: watching a long run for hours, many rounds of back-and-forth
-     with you, steering it mid-way;
-   - every fitting worker is tied up in long work that a fan-out would block, and the queued tasks cannot wait;
-   - the tasks need separate live terminals or machines at the same time;
-   - a fan-out was tried and failed for a reason a separate session fixes (context too large, a tool subagents lack).
-   "It would be a bit faster" is not a reason. Claude temporaries spend the person's Claude usage: prefer an agy
-   one for reading and bulk work.
-
-How:
-- `./teamctl temp add TOOL MACHINE JN --why "why waiting and subagents cannot handle it"`. TOOL is claude, agy or
-  copilot. It reuses the folder of a worker with the same tool on that machine (already trusted, so no trust
-  question), names it `tmp-TOOL-MACHINE-N`, writes the reason into the job log, and refuses more than `temp.max`
-  at once (default 3). Then use it like any worker: `contract`/`send`, `result`, `read`, `wait`. It sends READY
-  when it is up.
-- Tell the person in one line when you add one, and why.
-- A temporary worker may take more tasks while the overload lasts. As soon as the overload is over (its tasks
-  are done, you have read and checked its results, and nothing queued needs it), remove it:
-  `./teamctl temp rm NAME` (or `--job JN`). That stops it and **deletes its conversation** on its machine. Its
-  result files stay; read them first.
-- `./teamctl status` lists temporary workers with their age. At every session start, remove those whose job is
-  finished; `./teamctl temp gc` removes ones that already died. Never keep one "just in case".
-- Temporary workers never go into roster.json, and `temp rm` never touches a permanent worker.
+The person allows temporary workers only as the last step: wait for a fitting worker, else fan out inside
+one session (subagents, /swarm, a workflow), and only if neither works add a temporary worker. Before adding
+one, run `./teamctl temp help` and follow it. Tell the person in one line when you add one, and remove it with
+`./teamctl temp rm NAME` as soon as the overload is over.
 
 ## Handling a request
 

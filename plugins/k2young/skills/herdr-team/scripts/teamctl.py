@@ -11,6 +11,7 @@ are the head's children in Herdr. Standard library only, Python 3.8+, macOS, Lin
   teamctl wait [W ...]       wait until those workers stop working (default: all), at most 10 minutes
   teamctl result W JN T [--if-changed]   full result or a session-scoped repeat check
   teamctl read W [lines]     the worker's screen
+  teamctl fresh W [W ...]    after a worker's job is closed: its next job starts on an empty conversation
   teamctl ids                remember each worker's conversation id again (normally automatic)
 
 Temporary workers, only when the team is overloaded and subagents cannot do the work (the head's CLAUDE.md has the rules):
@@ -223,7 +224,7 @@ def standing_prompt(w, r):
                  f"Jobs from the head arrive as [hmsg] notices: read each with  {cmd} read <id>")
         ready = f"Now tell the head you are ready by running:  {cmd} send {head} \"READY {w['name']}\""
     if w["tool"] == "codex":
-        reply += "\nTreat [hmsg] #N as an agent notice. Reply via hmsg when needed. Keep routine exchanges out of user-facing updates. Read IDs from one notice together with the hmsg read command above. Skip routine inbox polls and ACK loops. Preserve requested updates and task acceptance. For long jobs, prefer an existing completion signal or hc run --bg with a verified parent and exit notices. If unavailable, use a bounded local watch loop with failure and deadline checks. Preserve running commands. Save full logs and inspect excerpts first."
+        reply += "\nTreat [hmsg] #N as agent mail: read the listed IDs together with the hmsg read command above. No ACK loops or routine inbox polls."
     kind = "a TEMPORARY worker" if w.get("temp") else "a permanent worker"
     temp = TEMP_NOTE if w.get("temp") else ""
     return (f"You are {w['name']}, {kind} in a team led by the head ({head}). "
@@ -232,7 +233,9 @@ def standing_prompt(w, r):
             f"For every job: do exactly what it asks, write your full result to the result file the job names "
             f"(under {w['dir'].rstrip('/')}/.team/results/), then tell the head one line: DONE <job>/<task>: <summary>.\n"
             f"If something is unclear or you are blocked, tell the head: QUESTION <job>/<task>: <question>, and wait.\n"
-            f"Between jobs you wait. Earlier jobs are context, not instructions.\n{temp}{ready}\n")
+            'Tell the head only DONE, QUESTION or FAILED lines, plus one line when a long run starts (with its id) or its finish time moves a lot. No acknowledgments, thanks or routine progress: each message wakes the head for a full turn. A watcher on a long run reports only its end or a failure.\n'
+            f"Between jobs you wait. The head may clear your conversation after a job, so keep what a later job needs "
+            f"in your result files.\n{temp}{ready}\n")
 
 
 TEMP_NOTE = ("The team was overloaded, so the head started you for one job. When your tasks are done the head stops "
@@ -400,6 +403,49 @@ def cmd_up(args):
         print(f"  {w['name']:16} {how} on {w['machine']} ({w['tool']}){note}")
 
 
+CLEAR = {"claude": "/clear", "agy": "/clear", "copilot": "/clear", "codex": "/new"}
+
+
+def claude_current_id(w, r):
+    """Claude Code keeps ~/.claude/sessions/<pid>.json with the conversation the process is in right now."""
+    pid = ((info(w, r) or {}).get("foreground") or {}).get("pid")
+    text = read_file(w, r, f".claude/sessions/{pid}.json" if not local(w, r) else
+                     os.path.join(os.path.expanduser("~"), ".claude", "sessions", f"{pid}.json")) if pid else None
+    try:
+        return json.loads(text).get("sessionId") if text else None
+    except ValueError:
+        return None
+
+
+def cmd_fresh(args):
+    """Start a worker's next job in a new, empty conversation. Run it once the worker's job is closed: every
+    message re-reads the whole conversation, so a long one makes every later job expensive. The old
+    conversation stays on disk; the worker keeps its tab, name and messaging."""
+    if not args:
+        die("Usage: teamctl fresh WORKER [WORKER ...]")
+    st = state()
+    ids = st.setdefault("ids", {})
+    for n in args:
+        w, r = worker(n)
+        s = status_of(info(w, r))
+        if s not in ("idle", "done"):
+            print(f"  {n:16} {s}: not idle, so left as is; run it again when it is")
+            continue
+        write_file(w, r, f"{w['dir'].rstrip('/')}/.team/{w['name']}.prompt.md", standing_prompt(w, r))  # current rules
+        keys = [("space" if ch == " " else ch) for ch in CLEAR[w["tool"]]] + ["enter"]
+        if hc(["keys", addr(w, r)] + keys)[0] != 0:
+            print(f"  {n:16} could not type {CLEAR[w['tool']]}")
+            continue
+        time.sleep(4)
+        sid = claude_current_id(w, r) if w["tool"] == "claude" else None
+        if sid and sid != ids.get(n):
+            ids[n] = sid
+        else:
+            ids.pop(n, None)  # unknown new id: a restart then starts a new conversation, not the old long one
+        print(f"  {n:16} fresh conversation")
+    jsave(STATE, st)
+
+
 def cmd_ids(args):
     r = roster()
     st = state()
@@ -455,9 +501,12 @@ def contract(w, r, j, t, text):
     head = r["head"]["name"]
     how = (f"SendMessage to \"{head}\"" if w["tool"] == "claude"
            else f"run: {hmsg_cmd(r, w['machine'])} send {head} \"DONE {j}/{t}: <one-line summary>\"")
+    pf = f"{w['dir'].rstrip('/')}/.team/{w['name']}.prompt.md"
     return (f"[team job {j}/{t}] {text}\n"
+            f"(If this conversation does not show your standing rules, read {pf} first and skip its READY step.)\n"
             f"When finished: write your full result to {result_path(w, j, t)} (create the folder), then {how} "
-            f"with one line: DONE {j}/{t}: <one-line summary>. If blocked: QUESTION {j}/{t}: <question>.")
+            f"with one line: DONE {j}/{t}: <one-line summary>. If blocked: QUESTION {j}/{t}: <question>. "
+            f"Nothing else: no acknowledgment or routine progress.")
 
 
 def cmd_contract(args):
@@ -616,8 +665,36 @@ def purge_session(w, r, sid):
     return out.strip() if code == 0 else None
 
 
+TEMP_HELP = """Temporary workers: the last step of a ladder. Go down it in order and stop at the first step that works.
+
+1. Wait: if a fitting worker will be free soon (minutes, not hours), queue the task for it.
+2. Fan out inside one session: give a batch of independent tasks to one worker and have it run them as
+   subagents (a Claude worker: its Agent tool or a workflow; an agy worker: /swarm), or fan out yourself.
+   This fits when each task is self-contained, writes a result and needs no long-lived session of its own.
+3. Temporary worker, only when step 2 cannot work, for example: each task needs its own long-lived session
+   (watching a run for hours, many rounds with you, steering it mid-way); every fitting worker is tied up in
+   long work a fan-out would block and the queued tasks cannot wait; the tasks need separate live terminals or
+   machines at once; a fan-out was tried and failed for a reason a separate session fixes. "A bit faster" is
+   not a reason. Claude temporaries spend the person's Claude usage: prefer agy for reading and bulk work.
+
+How:
+- teamctl temp add TOOL MACHINE JN --why "why waiting and subagents cannot handle it"   (TOOL: claude, agy or
+  copilot). It reuses the trusted folder of a worker with the same tool on that machine, is named
+  tmp-TOOL-MACHINE-N, logs the reason in the job, and refuses more than temp.max at once (default 3). Use it like
+  any worker (contract/send, result, read, wait). It sends READY when it is up.
+- Tell the person in one line when you add one, and why.
+- As soon as the overload is over (its tasks done, results read and checked, nothing queued needs it):
+  teamctl temp rm NAME (or --job JN). That stops it and DELETES its conversation; its result files stay.
+- teamctl status lists temporaries with their age; at each session start remove finished ones;
+  teamctl temp gc removes dead ones. Never keep one "just in case"; never put one in roster.json.
+"""
+
+
 def cmd_temp(args):
-    fn = {"add": temp_add, "ls": temp_ls, "rm": temp_rm, "gc": temp_gc}.get(args[0] if args else "")
+    if not args or args[0] in ("help", "-h", "--help"):
+        print(TEMP_HELP)
+        return
+    fn = {"add": temp_add, "ls": temp_ls, "rm": temp_rm, "gc": temp_gc}.get(args[0])
     if not fn:
         die("Usage: teamctl temp add | ls | rm | gc   (teamctl --help)")
     fn(args[1:])
@@ -807,7 +884,7 @@ def main():
     if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "help"):
         print(__doc__)
         return
-    fn = {"up": cmd_up, "ids": cmd_ids, "job": cmd_job, "jobs": cmd_jobs, "contract": cmd_contract, "send": cmd_send,
+    fn = {"up": cmd_up, "ids": cmd_ids, "job": cmd_job, "jobs": cmd_jobs, "contract": cmd_contract, "send": cmd_send, "fresh": cmd_fresh,
           "wait": cmd_wait, "result": cmd_result, "read": cmd_read, "status": cmd_status, "temp": cmd_temp}.get(sys.argv[1])
     if not fn:
         die(f"Unknown command {sys.argv[1]}. teamctl --help")

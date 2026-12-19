@@ -117,6 +117,15 @@ Codex or Claude session. It prints the full result on a change or when the cache
 The ordinary result command always prints the full file. Message delivery and manual status checks
 keep their usual timing.
 
+## Keeping the team cheap
+
+Every message wakes its receiver for a full turn that re-reads that agent's whole conversation, and a
+permanent worker's conversation grows with every job. So workers report only DONE, QUESTION or FAILED (plus a
+line when a long run starts), the head sends no thanks or status pings (it uses `./teamctl status` / `read`),
+and once a worker's job is closed the head runs `./teamctl fresh W`: `/clear` (Codex: `/new`) in the worker's
+tab, so its next job starts on an empty conversation. It keeps its tab, name and messaging; the old
+conversation stays on disk, and each job message points to the worker's standing rules file.
+
 ## Temporary workers
 
 When queued tasks need more independent workers than the team has, and waiting or a subagent fan-out (a
