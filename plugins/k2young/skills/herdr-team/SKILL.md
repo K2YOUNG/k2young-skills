@@ -122,8 +122,8 @@ keep their usual timing.
 Every message wakes its receiver for a full turn that re-reads that agent's whole conversation, and a
 permanent worker's conversation grows with every job. So workers report only DONE, QUESTION or FAILED (plus a
 line when a long run starts), the head sends no thanks or status pings (it uses `./teamctl status` / `read`),
-and once a worker's job is closed the head runs `./teamctl fresh W`: `/clear` (Codex: `/new`) in the worker's
-tab, so its next job starts on an empty conversation. It keeps its tab, name and messaging; the old
+and once a worker's job is closed the head runs `./teamctl fresh W`: `/clear` in the worker's tab (a Codex
+worker is restarted, because `/new` drops its start flags), so its next job starts on an empty conversation. It keeps its tab, name and messaging; the old
 conversation stays on disk, and each job message points to the worker's standing rules file.
 
 ## Temporary workers

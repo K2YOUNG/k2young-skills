@@ -403,7 +403,7 @@ def cmd_up(args):
         print(f"  {w['name']:16} {how} on {w['machine']} ({w['tool']}){note}")
 
 
-CLEAR = {"claude": "/clear", "agy": "/clear", "copilot": "/clear", "codex": "/new"}
+CLEAR = {"claude": "/clear", "agy": "/clear", "copilot": "/clear"}  # Codex workers are restarted instead
 
 
 def claude_current_id(w, r):
@@ -430,6 +430,16 @@ def cmd_fresh(args):
         s = status_of(info(w, r))
         if s not in ("idle", "done"):
             print(f"  {n:16} {s}: not idle, so left as is; run it again when it is")
+            continue
+        if w["tool"] == "codex":
+            # Codex's /new drops the permission flags the worker was started with: restart it instead
+            # (Codex workers always restart in a new conversation).
+            hc(["kill", addr(w, r)])
+            time.sleep(1)
+            hc(["rm", addr(w, r)])
+            ids.pop(n, None)
+            jsave(STATE, st)
+            cmd_up([])
             continue
         write_file(w, r, f"{w['dir'].rstrip('/')}/.team/{w['name']}.prompt.md", standing_prompt(w, r))  # current rules
         keys = [("space" if ch == " " else ch) for ch in CLEAR[w["tool"]]] + ["enter"]

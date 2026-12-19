@@ -222,7 +222,7 @@ class TeamctlTest(unittest.TestCase):
         rules = teamctl.standing_prompt(c, self.R)
         self.assertIn("No acknowledgments, thanks or routine progress", rules)
         self.assertNotIn("Earlier jobs are context", rules)
-        self.assertEqual(teamctl.CLEAR["codex"], "/new")
+        self.assertNotIn("codex", teamctl.CLEAR)  # Codex is restarted: /new drops its start flags
 
     def test_first_prompt_is_one_line(self):
         w = {"name": "agy-pc-1", "tool": "agy", "machine": "pc", "dir": "/w"}
